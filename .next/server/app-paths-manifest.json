@@ -1,0 +1,9 @@
+{
+  "/page": "app/page.js",
+  "/survey/page": "app/survey/page.js",
+  "/records/page": "app/records/page.js",
+  "/m/survey/page": "app/m/survey/page.js",
+  "/settings/page": "app/settings/page.js",
+  "/dashboard/page": "app/dashboard/page.js",
+  "/api/records/route": "app/api/records/route.js"
+}

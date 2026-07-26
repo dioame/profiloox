@@ -1,0 +1,17 @@
+{
+  "name": "profiloox — Beneficiary Profiling",
+  "short_name": "profiloox",
+  "description": "Offline and online beneficiary profiling with flexible survey fields.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#1d6fe8",
+  "icons": [
+    {
+      "src": "/profiloo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
