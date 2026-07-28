@@ -67,6 +67,7 @@ export function markUpliftHouseholdsReady(area: UpliftAreaFilter, count: number)
 
 export function clearUpliftHouseholdsReady(): void {
   localStorage.removeItem(UPLIFT_HOUSEHOLDS_READY_KEY);
+  localStorage.removeItem(UPLIFT_AREA_KEY);
 }
 
 export function getUpliftHouseholdsReadyInfo(): UpliftHouseholdsReadyInfo | null {

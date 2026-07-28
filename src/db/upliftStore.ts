@@ -109,6 +109,18 @@ export async function countUpliftHouseholds(): Promise<number> {
   });
 }
 
+/** Permanently delete every household row from local uplift SQLite. */
+export async function clearAllUpliftHouseholds(): Promise<number> {
+  return withClient(async (client) => {
+    const before = await client.execute('SELECT COUNT(*) AS c FROM uplift_households');
+    const count = Number(before.rows[0]?.c || 0);
+    if (count > 0) {
+      await client.execute('DELETE FROM uplift_households');
+    }
+    return count;
+  });
+}
+
 /** Households that already have a financial address on the server. */
 export async function countUpliftWithFinancial(): Promise<number> {
   return withClient(async (client) => {

@@ -35,8 +35,11 @@ export default function FinancialAddressForm({
 }: Props) {
   const existingBanks = normalizeFinancialList(household.financial);
   const seed = editingEntry || null;
-  const mobileRef = useRef<HTMLInputElement>(null);
-  const relationshipRef = useRef<HTMLInputElement>(null);
+
+  // Always-current values for submit (avoids stale state after chip taps / fast clicks).
+  const mobileLiveRef = useRef(seed?.representative_mobile || '');
+  const relationshipLiveRef = useRef(seed?.representative_relationship || '');
+  const isRepLiveRef = useRef(Boolean(seed?.is_representative));
 
   const [pcn, setPcn] = useState(seed?.pcn || '');
   const [provider, setProvider] = useState(seed?.provider || '');
@@ -63,6 +66,10 @@ export default function FinancialAddressForm({
 
   useEffect(() => {
     const next = editingEntry || null;
+    const mobile = next?.representative_mobile || '';
+    const relationship = next?.representative_relationship || '';
+    const isRep = Boolean(next?.is_representative);
+
     setPcn(next?.pcn || '');
     setProvider(next?.provider || '');
     setAccountNumber(next?.account_number || '');
@@ -73,11 +80,15 @@ export default function FinancialAddressForm({
           .join(' ')
     );
     setCertified(Boolean(next?.certified));
-    setIsRepresentative(Boolean(next?.is_representative));
-    setRepresentativeMobile(next?.representative_mobile || '');
-    setRepresentativeRelationship(next?.representative_relationship || '');
+    setIsRepresentative(isRep);
+    setRepresentativeMobile(mobile);
+    setRepresentativeRelationship(relationship);
     setRemarks(next?.remarks || '');
     setError('');
+
+    mobileLiveRef.current = mobile;
+    relationshipLiveRef.current = relationship;
+    isRepLiveRef.current = isRep;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [householdKey, editingKey]);
 
@@ -86,31 +97,22 @@ export default function FinancialAddressForm({
   };
 
   const handleRepresentativeToggle = (checked: boolean) => {
+    isRepLiveRef.current = checked;
     setIsRepresentative(checked);
     setError('');
-    if (!checked) {
-      // Keep typed values in state in case they re-tick, but don't require them.
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    const mobile = trimValue(
-      mobileRef.current?.value ?? representativeMobile
-    );
-    const relationship = trimValue(
-      relationshipRef.current?.value ?? representativeRelationship
-    );
+    const isRep = isRepLiveRef.current;
+    const mobile = trimValue(mobileLiveRef.current);
+    const relationship = trimValue(relationshipLiveRef.current);
     const accountNo = trimValue(accountNumber);
     const accountNm = trimValue(accountName);
     const pcnValue = trimValue(pcn);
     const remarksValue = trimValue(remarks);
-
-    // Keep React state in sync with what we actually submit
-    setRepresentativeMobile(mobile);
-    setRepresentativeRelationship(relationship);
 
     if (!provider) {
       setError('Select a provider.');
@@ -124,11 +126,11 @@ export default function FinancialAddressForm({
       setError('Account name is required.');
       return;
     }
-    if (isRepresentative && !mobile) {
+    if (isRep && !mobile) {
       setError('Mobile number is required for a representative.');
       return;
     }
-    if (isRepresentative && !relationship) {
+    if (isRep && !relationship) {
       setError('Relationship is required for a representative.');
       return;
     }
@@ -148,9 +150,9 @@ export default function FinancialAddressForm({
       provider,
       account_number: accountNo,
       account_name: accountNm,
-      is_representative: isRepresentative,
-      representative_mobile: isRepresentative ? mobile : '',
-      representative_relationship: isRepresentative ? relationship : '',
+      is_representative: isRep,
+      representative_mobile: isRep ? mobile : '',
+      representative_relationship: isRep ? relationship : '',
       remarks: remarksValue,
       certified: true,
       updated_by: trimValue(encoderName),
@@ -265,17 +267,17 @@ export default function FinancialAddressForm({
             <span>Tick if representative</span>
           </label>
 
-          {/* Keep fields mounted so typed values / refs are never lost when toggling. */}
           <div className="uplift-rep-fields" hidden={!isRepresentative}>
             <div className="form-group">
               <label className="form-label">MOBILE NUMBER *</label>
               <input
-                ref={mobileRef}
                 className="form-input uplift-touch-input"
                 value={representativeMobile}
                 onChange={(e) => {
+                  const v = e.target.value;
+                  mobileLiveRef.current = v;
                   clearError();
-                  setRepresentativeMobile(e.target.value);
+                  setRepresentativeMobile(v);
                 }}
                 placeholder="09XXXXXXXXX"
                 inputMode="tel"
@@ -296,6 +298,7 @@ export default function FinancialAddressForm({
                       aria-selected={active}
                       className={`uplift-suggest-chip ${active ? 'active' : ''}`}
                       onClick={() => {
+                        relationshipLiveRef.current = opt;
                         clearError();
                         setRepresentativeRelationship(opt);
                       }}
@@ -306,12 +309,13 @@ export default function FinancialAddressForm({
                 })}
               </div>
               <input
-                ref={relationshipRef}
                 className="form-input uplift-touch-input"
                 value={representativeRelationship}
                 onChange={(e) => {
+                  const v = e.target.value;
+                  relationshipLiveRef.current = v;
                   clearError();
-                  setRepresentativeRelationship(e.target.value);
+                  setRepresentativeRelationship(v);
                 }}
                 placeholder="Tap a suggestion or type"
                 autoComplete="off"

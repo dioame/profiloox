@@ -8,10 +8,13 @@ import {
   Loader2,
   LockOpen,
   Trash2,
-  Bomb
+  Bomb,
+  Wallet
 } from 'lucide-react';
 import {
   clearAllLocalRecords,
+  clearLocalUpliftHouseholds,
+  countLocalUplift,
   getAllLocalRecords,
   getLocalStats
 } from '@/db/indexedDB';
@@ -20,6 +23,7 @@ import {
   saveConnectionSettingsLocal,
   sanitizeConnectionSettings
 } from '@/lib/connection';
+import { clearUpliftHouseholdsReady } from '@/lib/offlinePrep';
 
 type ToastFn = (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -32,12 +36,17 @@ export default function DangerSettingsPanel({ addToast }: DangerSettingsPanelPro
   const [localPending, setLocalPending] = useState(0);
   const [cloudTotal, setCloudTotal] = useState<number | null>(null);
   const [cloudLoading, setCloudLoading] = useState(false);
+  const [upliftLocalTotal, setUpliftLocalTotal] = useState(0);
+  const [upliftServerTotal, setUpliftServerTotal] = useState<number | null>(null);
+  const [upliftLoading, setUpliftLoading] = useState(false);
   const [clearingLocal, setClearingLocal] = useState(false);
   const [clearingCloud, setClearingCloud] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
+  const [clearingUplift, setClearingUplift] = useState(false);
   const [localConfirm, setLocalConfirm] = useState('');
   const [cloudConfirm, setCloudConfirm] = useState('');
   const [allConfirm, setAllConfirm] = useState('');
+  const [upliftConfirm, setUpliftConfirm] = useState('');
   const [providerName, setProviderName] = useState('MySQL');
 
   const refreshCounts = async () => {
@@ -48,6 +57,12 @@ export default function DangerSettingsPanel({ addToast }: DangerSettingsPanelPro
     } catch {
       setLocalTotal(0);
       setLocalPending(0);
+    }
+
+    try {
+      setUpliftLocalTotal(await countLocalUplift());
+    } catch {
+      setUpliftLocalTotal(0);
     }
 
     setCloudLoading(true);
@@ -63,6 +78,21 @@ export default function DangerSettingsPanel({ addToast }: DangerSettingsPanelPro
       setCloudTotal(null);
     } finally {
       setCloudLoading(false);
+    }
+
+    setUpliftLoading(true);
+    try {
+      const res = await fetch('/api/danger/clear-uplift');
+      const data = await res.json();
+      if (data.success && typeof data.total === 'number') {
+        setUpliftServerTotal(data.total);
+      } else {
+        setUpliftServerTotal(null);
+      }
+    } catch {
+      setUpliftServerTotal(null);
+    } finally {
+      setUpliftLoading(false);
     }
 
     try {
@@ -205,6 +235,46 @@ export default function DangerSettingsPanel({ addToast }: DangerSettingsPanelPro
     }
   };
 
+  const handleClearUplift = async () => {
+    if (upliftConfirm !== 'DELETE UPLIFT') {
+      addToast('error', 'Type DELETE UPLIFT to confirm wiping Uplift household data.');
+      return;
+    }
+
+    setClearingUplift(true);
+    try {
+      const localBefore = await countLocalUplift().catch(() => 0);
+      await clearLocalUpliftHouseholds();
+      clearUpliftHouseholdsReady();
+
+      const res = await fetch('/api/danger/clear-uplift', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE UPLIFT' })
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(
+          data.error ||
+            `Device Uplift cache cleared (${localBefore}), but server wipe failed.`
+        );
+      }
+
+      setUpliftConfirm('');
+      await refreshCounts();
+      addToast(
+        'success',
+        `Cleared Uplift data — ${localBefore} on device and ${data.deleted ?? 0} on server.`
+      );
+    } catch (error: any) {
+      addToast('error', error?.message || 'Could not clear Uplift data.');
+      await refreshCounts();
+    } finally {
+      setClearingUplift(false);
+    }
+  };
+
   return (
     <div>
       <div className="glass-panel page-header" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
@@ -214,7 +284,7 @@ export default function DangerSettingsPanel({ addToast }: DangerSettingsPanelPro
             Danger zone
           </h2>
           <p className="page-subtitle">
-            Permanently remove survey records. These actions cannot be undone — type the
+            Permanently remove survey or Uplift records. These actions cannot be undone — type the
             confirmation phrase before wiping.
           </p>
         </div>
@@ -355,11 +425,64 @@ export default function DangerSettingsPanel({ addToast }: DangerSettingsPanelPro
         </button>
       </section>
 
+      <section className="glass-panel panel danger-card danger-card-full">
+        <div className="danger-card-head">
+          <Wallet size={18} />
+          <div>
+            <h3>Clear Uplift data</h3>
+            <p>
+              Deletes every Uplift household on this device (offline pack) and on the server
+              SQLite store. Survey records are left alone. You will need to re-download an area
+              pack before encoding again.
+            </p>
+          </div>
+        </div>
+
+        <div className="danger-stats">
+          <span>
+            <strong>{upliftLocalTotal}</strong> on device
+          </span>
+          <span>
+            <strong>
+              {upliftLoading ? '…' : upliftServerTotal === null ? '—' : upliftServerTotal}
+            </strong>{' '}
+            on server
+          </span>
+          {upliftServerTotal === null && !upliftLoading ? (
+            <span className="danger-muted">Could not reach Uplift store</span>
+          ) : null}
+        </div>
+
+        <label className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            Type DELETE UPLIFT to confirm
+          </span>
+          <input
+            className="form-input"
+            value={upliftConfirm}
+            onChange={(e) => setUpliftConfirm(e.target.value)}
+            placeholder="DELETE UPLIFT"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+
+        <button
+          onClick={handleClearUplift}
+          disabled={clearingUplift || upliftConfirm !== 'DELETE UPLIFT'}
+          className="btn danger-btn"
+        >
+          {clearingUplift ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+          <span>{clearingUplift ? 'Clearing Uplift...' : 'Wipe all Uplift data'}</span>
+        </button>
+      </section>
+
       <div className="glass-panel panel danger-note">
         <LockOpen size={15} />
         <p>
-          After both local and cloud server records are gone, the Connection provider unlocks so you
-          can choose a different backend before encoding again.
+          After both local and cloud server survey records are gone, the Connection provider unlocks so you
+          can choose a different backend before encoding again. Clearing Uplift does not unlock the
+          provider.
         </p>
       </div>
     </div>
