@@ -66,10 +66,34 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
 
       // After a deploy, the new SW claims the page — reload once to load matching chunks
       let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const reloadOnce = () => {
         if (refreshing) return;
         refreshing = true;
+        const key = 'profiloox-chunk-reload';
+        const last = sessionStorage.getItem(key);
+        const now = String(Date.now());
+        // Avoid reload loops: at most once per 15s
+        if (last && Date.now() - Number(last) < 15000) return;
+        sessionStorage.setItem(key, now);
         window.location.reload();
+      };
+
+      navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+
+      // Recover from stale deployments: old HTML requesting missing chunk hashes
+      window.addEventListener('unhandledrejection', (event) => {
+        const msg = String(event.reason?.message || event.reason || '');
+        if (/Loading chunk [\d]+ failed|ChunkLoadError/i.test(msg)) {
+          event.preventDefault();
+          reloadOnce();
+        }
+      });
+
+      window.addEventListener('error', (event) => {
+        const msg = String(event.message || '');
+        if (/Loading chunk [\d]+ failed|ChunkLoadError/i.test(msg)) {
+          reloadOnce();
+        }
       });
     }
 

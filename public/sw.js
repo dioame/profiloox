@@ -1,11 +1,7 @@
-const CACHE_NAME = 'profiloox-survey-v4';
+const CACHE_NAME = 'profiloox-survey-v5';
 
-// App-shell pages only (never hashed /_next build files)
-const ASSETS_TO_CACHE = [
-  '/',
-  '/manifest.json',
-  '/profiloo.png'
-];
+// Minimal offline shell only — never cache hashed /_next files or app HTML.
+const ASSETS_TO_CACHE = ['/', '/manifest.json', '/profiloo.png'];
 
 function isNextBuildAsset(pathname) {
   return pathname.startsWith('/_next/');
@@ -51,31 +47,33 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (isApiRequest(url.pathname)) return;
 
-  // Always go to the network for Next.js build files.
-  // Caching hashed chunks is fine only with fresh HTML; stale HTML + missing
-  // chunks causes ChunkLoadError after every redeploy.
+  // Always network for Next.js build files. Stale HTML + missing chunks
+  // causes ChunkLoadError after every redeploy.
   if (isNextBuildAsset(url.pathname)) {
-    event.respondWith(fetch(request));
-    return;
-  }
-
-  // HTML navigations: network-first so redeploys pick up new chunk hashes.
-  if (isNavigationRequest(request)) {
     event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.ok) {
-            const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return networkResponse;
+      fetch(request).catch(() =>
+        new Response('App update required. Please refresh.', {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: { 'Content-Type': 'text/plain' }
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('/')))
+      )
     );
     return;
   }
 
-  // Other static assets (icons, manifest): cache-first, refresh in background
+  // HTML: network-only while online. Do not cache /settings etc. — cached HTML
+  // points at old chunk hashes after deploy.
+  if (isNavigationRequest(request)) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => networkResponse)
+        .catch(() => caches.match('/').then((cached) => cached || caches.match(request)))
+    );
+    return;
+  }
+
+  // Icons / manifest: cache-first
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)
