@@ -3,48 +3,93 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
-import { LayoutDashboard, FileText, Database, Menu, X, SlidersHorizontal, Sun, Moon } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  LayoutDashboard,
+  FileText,
+  Database,
+  Menu,
+  X,
+  SlidersHorizontal,
+  Sun,
+  Moon,
+  LogOut,
+  LogIn
+} from 'lucide-react';
 import SyncBadge from './SyncBadge';
+import { PublicScope } from '@/types/auth';
 
 type NavigationProps = {
   variant?: 'app' | 'landing';
 };
 
+type AuthState = {
+  role: 'admin' | 'public' | 'anonymous';
+  scopes: PublicScope[];
+  label?: string;
+  username?: string;
+};
+
 export default function Navigation({ variant = 'app' }: NavigationProps) {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState<boolean>(false);
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [auth, setAuth] = useState<AuthState>({ role: 'anonymous', scopes: [] });
   const isLanding = variant === 'landing';
+  const isPublic = auth.role === 'public';
+  const isAdmin = auth.role === 'admin';
 
   useEffect(() => {
     setMounted(true);
-    if (typeof window !== 'undefined') {
-      setIsOnline(navigator.onLine);
+    if (typeof window === 'undefined') return;
 
-      const savedTheme = (localStorage.getItem('app-theme') as 'light' | 'dark') || 'light';
-      setTheme(savedTheme);
-      document.documentElement.setAttribute('data-theme', savedTheme);
+    setIsOnline(navigator.onLine);
+    const savedTheme = (localStorage.getItem('app-theme') as 'light' | 'dark') || 'light';
+    setTheme(savedTheme);
+    document.documentElement.setAttribute('data-theme', savedTheme);
 
-      const handleOnline = () => setIsOnline(true);
-      const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
-      window.addEventListener('online', handleOnline);
-      window.addEventListener('offline', handleOffline);
-
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker
-          .register('/sw.js')
-          .catch((err) => console.error('Offline mode could not be prepared:', err));
-      }
-
-      return () => {
-        window.removeEventListener('online', handleOnline);
-        window.removeEventListener('offline', handleOffline);
-      };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .catch((err) => console.error('Offline mode could not be prepared:', err));
     }
+
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/me');
+        const data = await res.json();
+        if (data.role === 'admin') {
+          setAuth({
+            role: 'admin',
+            scopes: ['dashboard', 'survey', 'records'],
+            username: data.username
+          });
+        } else if (data.role === 'public') {
+          setAuth({
+            role: 'public',
+            scopes: data.scopes || ['dashboard', 'survey', 'records'],
+            label: data.label
+          });
+        } else {
+          setAuth({ role: 'anonymous', scopes: [] });
+        }
+      } catch {
+        setAuth({ role: 'anonymous', scopes: [] });
+      }
+    })();
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -53,6 +98,15 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
     localStorage.setItem('app-theme', nextTheme);
     document.documentElement.setAttribute('data-theme', nextTheme);
   };
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setAuth({ role: 'anonymous', scopes: [] });
+    router.push('/login');
+    router.refresh();
+  };
+
+  const canSee = (scope: PublicScope) => isAdmin || (isPublic && auth.scopes.includes(scope));
 
   return (
     <nav className={`navbar ${isLanding ? 'navbar-landing' : ''}`} suppressHydrationWarning>
@@ -66,7 +120,7 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
             className="brand-logo-img"
             priority
           />
-          <span className="brand-badge">Offline Ready</span>
+          <span className="brand-badge">{isPublic ? 'Public Access' : 'Offline Ready'}</span>
         </Link>
 
         {isLanding ? (
@@ -82,43 +136,60 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
               </a>
             </li>
             <li>
-              <Link href="/dashboard" className="btn btn-primary nav-cta">
-                Open dashboard
-              </Link>
+              {isAdmin || isPublic ? (
+                <Link href="/dashboard" className="btn btn-primary nav-cta">
+                  Open dashboard
+                </Link>
+              ) : (
+                <Link href="/login" className="btn btn-primary nav-cta">
+                  Admin sign-in
+                </Link>
+              )}
             </li>
           </ul>
         ) : (
           <ul className="nav-links nav-links-desktop">
-            <li>
-              <Link
-                href="/dashboard"
-                className={`nav-link ${pathname === '/dashboard' ? 'active' : ''}`}
-              >
-                <LayoutDashboard size={14} />
-                <span>Dashboard</span>
-              </Link>
-            </li>
-            <li>
-              <Link href="/survey" className={`nav-link ${pathname === '/survey' ? 'active' : ''}`}>
-                <FileText size={14} />
-                <span>Survey</span>
-              </Link>
-            </li>
-            <li>
-              <Link href="/records" className={`nav-link ${pathname === '/records' ? 'active' : ''}`}>
-                <Database size={14} />
-                <span>Records</span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/settings"
-                className={`nav-link ${pathname === '/settings' ? 'active' : ''}`}
-              >
-                <SlidersHorizontal size={14} />
-                <span>Settings</span>
-              </Link>
-            </li>
+            {canSee('dashboard') && (
+              <li>
+                <Link
+                  href="/dashboard"
+                  className={`nav-link ${pathname === '/dashboard' ? 'active' : ''}`}
+                >
+                  <LayoutDashboard size={14} />
+                  <span>Dashboard</span>
+                </Link>
+              </li>
+            )}
+            {canSee('survey') && (
+              <li>
+                <Link href="/survey" className={`nav-link ${pathname === '/survey' ? 'active' : ''}`}>
+                  <FileText size={14} />
+                  <span>Survey</span>
+                </Link>
+              </li>
+            )}
+            {canSee('records') && (
+              <li>
+                <Link
+                  href="/records"
+                  className={`nav-link ${pathname === '/records' ? 'active' : ''}`}
+                >
+                  <Database size={14} />
+                  <span>Records</span>
+                </Link>
+              </li>
+            )}
+            {isAdmin && (
+              <li>
+                <Link
+                  href="/settings"
+                  className={`nav-link ${pathname === '/settings' ? 'active' : ''}`}
+                >
+                  <SlidersHorizontal size={14} />
+                  <span>Settings</span>
+                </Link>
+              </li>
+            )}
           </ul>
         )}
 
@@ -139,6 +210,18 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
             )}
           </button>
 
+          {(isAdmin || isPublic) && (
+            <button onClick={handleLogout} className="theme-toggle-btn" title="Sign out" aria-label="Sign out">
+              <LogOut size={14} />
+            </button>
+          )}
+
+          {isLanding && !isAdmin && !isPublic && (
+            <Link href="/login" className="theme-toggle-btn" title="Admin sign-in" aria-label="Admin sign-in">
+              <LogIn size={14} />
+            </Link>
+          )}
+
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="mobile-menu-btn"
@@ -153,63 +236,92 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
         <div className="mobile-drawer">
           {isLanding ? (
             <>
-              <a
-                href="#capabilities"
-                className="nav-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
+              <a href="#capabilities" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
                 Capabilities
               </a>
               <a href="#how" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
                 How it works
               </a>
-              <Link
-                href="/dashboard"
-                className="nav-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <LayoutDashboard size={18} />
-                <span>Open dashboard</span>
-              </Link>
-              <Link href="/survey" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
-                <FileText size={18} />
-                <span>Start a survey</span>
-              </Link>
+              {isAdmin || isPublic ? (
+                <Link href="/dashboard" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
+                  <LayoutDashboard size={18} />
+                  <span>Open dashboard</span>
+                </Link>
+              ) : (
+                <Link href="/login" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
+                  <LogIn size={18} />
+                  <span>Admin sign-in</span>
+                </Link>
+              )}
+              {(isAdmin || isPublic) && (
+                <button
+                  className="nav-link"
+                  style={{ width: '100%', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                >
+                  <LogOut size={18} />
+                  <span>Sign out</span>
+                </button>
+              )}
             </>
           ) : (
             <>
-              <Link
-                href="/dashboard"
-                className={`nav-link ${pathname === '/dashboard' ? 'active' : ''}`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <LayoutDashboard size={18} />
-                <span>Dashboard</span>
-              </Link>
-              <Link
-                href="/survey"
-                className={`nav-link ${pathname === '/survey' ? 'active' : ''}`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <FileText size={18} />
-                <span>Survey</span>
-              </Link>
-              <Link
-                href="/records"
-                className={`nav-link ${pathname === '/records' ? 'active' : ''}`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <Database size={18} />
-                <span>Records</span>
-              </Link>
-              <Link
-                href="/settings"
-                className={`nav-link ${pathname === '/settings' ? 'active' : ''}`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <SlidersHorizontal size={18} />
-                <span>Settings</span>
-              </Link>
+              {canSee('dashboard') && (
+                <Link
+                  href="/dashboard"
+                  className={`nav-link ${pathname === '/dashboard' ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <LayoutDashboard size={18} />
+                  <span>Dashboard</span>
+                </Link>
+              )}
+              {canSee('survey') && (
+                <Link
+                  href="/survey"
+                  className={`nav-link ${pathname === '/survey' ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <FileText size={18} />
+                  <span>Survey</span>
+                </Link>
+              )}
+              {canSee('records') && (
+                <Link
+                  href="/records"
+                  className={`nav-link ${pathname === '/records' ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <Database size={18} />
+                  <span>Records</span>
+                </Link>
+              )}
+              {isAdmin && (
+                <Link
+                  href="/settings"
+                  className={`nav-link ${pathname === '/settings' ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <SlidersHorizontal size={18} />
+                  <span>Settings</span>
+                </Link>
+              )}
+              {(isAdmin || isPublic) && (
+                <button
+                  className="nav-link"
+                  style={{ width: '100%', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                >
+                  <LogOut size={18} />
+                  <span>Sign out</span>
+                </button>
+              )}
             </>
           )}
         </div>

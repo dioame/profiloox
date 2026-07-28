@@ -48,7 +48,7 @@ export default function SyncBadge({ isOnline, onSyncComplete }: SyncBadgeProps) 
 
     try {
       setIsSyncing(true);
-      setSyncMessage('Sending saved entries to the central office...');
+      setSyncMessage('Sending saved entries to the cloud server...');
       const pendingRecords = await getPendingRecords();
 
       if (pendingRecords.length === 0) {
@@ -67,7 +67,7 @@ export default function SyncBadge({ isOnline, onSyncComplete }: SyncBadgeProps) 
       const result: SyncResult = await response.json();
 
       if (result.success) {
-        // Mark the on-device copies that made it to the central office
+        // Mark the on-device copies that made it to the cloud server
         for (const record of pendingRecords) {
           if (result.errors && result.errors.some((e) => e.record_id === record.record_id)) {
             const err = result.errors.find((e) => e.record_id === record.record_id);
@@ -85,7 +85,7 @@ export default function SyncBadge({ isOnline, onSyncComplete }: SyncBadgeProps) 
       }
     } catch (error: any) {
       console.error('Could not send the saved entries:', error);
-      setSyncMessage('Could not reach the central office. Please try again.');
+      setSyncMessage('Could not reach the cloud server. Please try again.');
     } finally {
       setIsSyncing(false);
       setTimeout(() => setSyncMessage(null), 4000);

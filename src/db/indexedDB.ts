@@ -45,7 +45,7 @@ export async function getPendingRecords(): Promise<SurveyRecord[]> {
 }
 
 /**
- * Mark whether a record reached the central office
+ * Mark whether a record reached the cloud server
  */
 export async function updateRecordSyncStatus(
   record_id: string,
@@ -68,6 +68,15 @@ export async function clearSyncedRecords(): Promise<number> {
   const ids = synced.map((r) => r.record_id);
   await db.records.bulkDelete(ids);
   return ids.length;
+}
+
+/**
+ * Remove every survey record stored on this device.
+ */
+export async function clearAllLocalRecords(): Promise<number> {
+  const total = await db.records.count();
+  await db.records.clear();
+  return total;
 }
 
 /**

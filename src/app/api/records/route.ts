@@ -3,6 +3,7 @@ import { getMySQLPool } from '@/db/mysql';
 import { SurveyRecord } from '@/types';
 import { flattenRecordRow, recordUpsertValues, UPSERT_RECORD_SQL } from '@/db/recordMapping';
 import { ensureRecordsSchema, resetSchemaCache } from '@/db/ensureSchema';
+import { lockConnection } from '@/db/connectionStore';
 
 export async function GET() {
   try {
@@ -14,11 +15,11 @@ export async function GET() {
     const data = Array.isArray(rows) ? (rows as Record<string, any>[]).map(flattenRecordRow) : [];
     return NextResponse.json({ success: true, data });
   } catch (error: any) {
-    console.error('Loading central office records failed:', error);
+    console.error('Loading cloud server records failed:', error);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || 'The records at the central office could not be loaded.'
+        error: error?.message || 'The records at the cloud server could not be loaded.'
       },
       { status: 500 }
     );
@@ -48,17 +49,19 @@ export async function POST(request: NextRequest) {
       await pool.execute(UPSERT_RECORD_SQL, recordUpsertValues(body));
     }
 
+    lockConnection();
+
     return NextResponse.json({
       success: true,
-      message: 'The entry was received by the central office.',
+      message: 'The entry was received by the cloud server.',
       record_id: body.record_id
     });
   } catch (error: any) {
-    console.error('Saving an entry at the central office failed:', error);
+    console.error('Saving an entry at the cloud server failed:', error);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || 'The entry could not be saved at the central office.'
+        error: error?.message || 'The entry could not be saved at the cloud server.'
       },
       { status: 500 }
     );

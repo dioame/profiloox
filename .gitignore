@@ -7,13 +7,13 @@ out/
 
 # Environment variables (keep the example file)
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
 
 # TypeScript and tool caches
 *.tsbuildinfo
 .eslintcache
+.turbo/
 
 # Test coverage
 coverage/
@@ -38,3 +38,22 @@ Desktop.ini
 
 # Deployment tooling
 .vercel/
+
+# Secrets / certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+credentials.json
+service-account*.json
+
+# Saved connection settings & public links (may contain secrets)
+.data/
+
+# Local SQLite / DB files written by the app
+data/
+*.sqlite
+*.sqlite-journal
+*.db
+*.db-journal

@@ -7,7 +7,16 @@ import { SurveyRecord, SurveyTemplate } from '@/types';
 import Notification, { ToastMessage } from '@/components/Notification';
 import { loadTemplate, prettifyKey } from '@/lib/template';
 
-const INTERNAL_KEYS = ['sync_status', 'synced_at', 'sync_error', 'created_at', 'updated_at'];
+const INTERNAL_KEYS = [
+  'sync_status',
+  'synced_at',
+  'sync_error',
+  'created_at',
+  'updated_at',
+  '__source'
+];
+
+type RecordSource = 'device' | 'cloud' | 'both';
 
 function csvCell(value: unknown): string {
   const text = String(value ?? '');
@@ -22,6 +31,8 @@ export default function RecordsPage() {
   const [selectedRecord, setSelectedRecord] = useState<SurveyRecord | null>(null);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [cloudError, setCloudError] = useState<string>('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const addToast = (type: 'success' | 'error' | 'info', message: string) => {
@@ -32,13 +43,52 @@ export default function RecordsPage() {
     }, 4500);
   };
 
+  /** Show entries saved on this device plus everything already on the cloud server. */
   const fetchRecords = async () => {
+    setIsLoading(true);
+    setCloudError('');
+
+    const byId = new Map<string, SurveyRecord>();
+
     try {
       const localData = await getAllLocalRecords();
-      setRecords(localData);
+      for (const record of localData) {
+        byId.set(record.record_id, { ...record, __source: 'device' as RecordSource });
+      }
     } catch (err) {
       console.error('Could not read saved records:', err);
     }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const res = await fetch('/api/records', { cache: 'no-store' });
+        const data = await res.json();
+
+        if (data.success && Array.isArray(data.data)) {
+          for (const remote of data.data as SurveyRecord[]) {
+            if (!remote?.record_id) continue;
+            const local = byId.get(remote.record_id);
+            byId.set(remote.record_id, {
+              ...remote,
+              ...(local || {}),
+              sync_status: 'synced',
+              __source: (local ? 'both' : 'cloud') as RecordSource
+            });
+          }
+        } else if (data.error) {
+          setCloudError(data.error);
+        }
+      } catch (e: any) {
+        setCloudError(e?.message || 'Could not reach the cloud server.');
+      }
+    }
+
+    const merged = Array.from(byId.values()).sort((a, b) =>
+      String(b.created_at || '').localeCompare(String(a.created_at || ''))
+    );
+
+    setRecords(merged);
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -46,7 +96,10 @@ export default function RecordsPage() {
     setIsOnline(navigator.onLine);
     fetchRecords();
 
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      fetchRecords();
+    };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -100,13 +153,13 @@ export default function RecordsPage() {
 
       if (data.success) {
         await updateRecordSyncStatus(record.record_id, 'synced');
-        addToast('success', `Record ${record.record_id} was sent to the central office.`);
+        addToast('success', `Record ${record.record_id} was sent to the cloud server.`);
         fetchRecords();
       } else {
         addToast('error', `Could not send the entry: ${data.error}`);
       }
     } catch (e: any) {
-      addToast('error', `Could not reach the central office: ${e?.message}`);
+      addToast('error', `Could not reach the cloud server: ${e?.message}`);
     } finally {
       setIsSyncing(false);
     }
@@ -169,14 +222,30 @@ export default function RecordsPage() {
             <Database size={18} style={{ color: 'var(--accent-blue)' }} />
             Records
           </h1>
-          <p className="page-subtitle">Browse, search and export entries on this device.</p>
+          <p className="page-subtitle">
+            Entries saved on this device and everything already on the cloud server.
+          </p>
         </div>
 
-        <button onClick={handleExportCSV} className="btn btn-secondary">
-          <Download size={14} />
-          <span>Export CSV</span>
-        </button>
+        <div className="toolbar">
+          <button onClick={fetchRecords} disabled={isLoading} className="btn btn-secondary">
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+            <span>{isLoading ? 'Loading...' : 'Refresh'}</span>
+          </button>
+          <button onClick={handleExportCSV} className="btn btn-secondary">
+            <Download size={14} />
+            <span>Export CSV</span>
+          </button>
+        </div>
       </div>
+
+      {cloudError ? (
+        <div className="glass-panel panel" style={{ borderColor: 'rgba(217, 119, 6, 0.3)' }}>
+          <p style={{ fontSize: '0.82rem', color: 'var(--accent-amber)' }}>
+            Showing device entries only — the cloud server could not be read. {cloudError}
+          </p>
+        </div>
+      ) : null}
 
       <div className="glass-panel panel">
         <div className="toolbar" style={{ marginBottom: '0.65rem' }}>
@@ -224,7 +293,7 @@ export default function RecordsPage() {
               {filteredRecords.length === 0 ? (
                 <tr>
                   <td colSpan={previewKeys.length + 4} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-secondary)' }}>
-                    No entries match.
+                    {isLoading ? 'Loading entries...' : 'No entries match.'}
                   </td>
                 </tr>
               ) : (
@@ -241,6 +310,18 @@ export default function RecordsPage() {
                       ) : (
                         <span className="badge-offline">Waiting</span>
                       )}
+                      {record.__source === 'cloud' ? (
+                        <span
+                          style={{
+                            display: 'block',
+                            marginTop: '0.2rem',
+                            fontSize: '0.68rem',
+                            color: 'var(--text-muted)'
+                          }}
+                        >
+                          cloud only
+                        </span>
+                      ) : null}
                     </td>
                     <td>
                       <div className="toolbar">
@@ -257,7 +338,7 @@ export default function RecordsPage() {
                             onClick={() => handleSyncRecord(record)}
                             disabled={isSyncing || !isOnline}
                             className="btn btn-primary btn-icon"
-                            title="Send to central office"
+                            title="Send to cloud server"
                           >
                             <RefreshCw size={13} />
                           </button>

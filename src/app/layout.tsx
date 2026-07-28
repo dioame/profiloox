@@ -5,7 +5,7 @@ import type { Metadata, Viewport } from 'next';
 export const metadata: Metadata = {
   title: 'profiloox — Offline & Online Beneficiary Profiling',
   description:
-    'profiloox collects flexible beneficiary profiles offline or online. Entries stay on the device and sync to the central office when you reconnect.',
+    'profiloox collects flexible beneficiary profiles offline or online. Entries stay on the device and sync to the cloud server when you reconnect.',
   manifest: '/manifest.json',
   icons: {
     icon: '/profiloo.png',

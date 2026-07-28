@@ -78,7 +78,7 @@ export default function SurveyPage() {
       const { record, uploaded } = await saveSurveyRecord(template, formData, isOnline);
 
       if (uploaded) {
-        addToast('success', `Record ${record.record_id} saved and sent to the central office.`);
+        addToast('success', `Record ${record.record_id} saved and sent to the cloud server.`);
       } else {
         addToast(
           'info',

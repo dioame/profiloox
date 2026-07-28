@@ -43,7 +43,7 @@ export default function Dashboard() {
             setOnlineCount(resData.data.length);
           }
         } catch (e) {
-          console.warn('Could not read the central office total:', e);
+          console.warn('Could not read the cloud server total:', e);
         }
       }
     } catch (err) {
@@ -101,7 +101,7 @@ export default function Dashboard() {
             await updateRecordSyncStatus(record.record_id, 'synced');
           }
         }
-        addToast('success', `${result.synced_count} entries were sent to the central office.`);
+        addToast('success', `${result.synced_count} entries were sent to the cloud server.`);
         await loadData();
       } else {
         addToast('error', `The entries could not be sent: ${result.message}`);
@@ -158,7 +158,7 @@ export default function Dashboard() {
         />
 
         <StatCard
-          title="Central Office"
+          title="Cloud Server"
           value={onlineCount !== null ? onlineCount : (isOnline ? '...' : 'Offline')}
           icon={<Server size={16} />}
           description="Received total"

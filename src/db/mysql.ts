@@ -30,12 +30,12 @@ export async function checkMySQLConnection(): Promise<{ ok: boolean; message: st
   try {
     const dbPool = getMySQLPool();
     await dbPool.query('SELECT 1 as test');
-    return { ok: true, message: 'Connected to the central office.' };
+    return { ok: true, message: 'Connected to the cloud server.' };
   } catch (error: any) {
-    console.error('Reaching the central office failed:', error);
+    console.error('Reaching the cloud server failed:', error);
     return {
       ok: false,
-      message: error?.message || 'The central office could not be reached. Please check the connection settings.'
+      message: error?.message || 'The cloud server could not be reached. Please check the connection settings.'
     };
   }
 }

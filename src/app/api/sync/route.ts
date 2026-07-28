@@ -3,6 +3,7 @@ import { getMySQLPool } from '@/db/mysql';
 import { SurveyRecord } from '@/types';
 import { recordUpsertValues, UPSERT_RECORD_SQL } from '@/db/recordMapping';
 import { ensureRecordsSchema, resetSchemaCache } from '@/db/ensureSchema';
+import { lockConnection } from '@/db/connectionStore';
 
 export async function POST(request: NextRequest) {
   try {
@@ -44,6 +45,10 @@ export async function POST(request: NextRequest) {
           });
         }
       }
+    }
+
+    if (synced_count > 0) {
+      lockConnection();
     }
 
     return NextResponse.json({

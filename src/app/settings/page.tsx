@@ -16,9 +16,16 @@ import {
   Download,
   Lock,
   CheckCircle2,
-  X
+  X,
+  Cable,
+  LayoutTemplate,
+  AlertTriangle,
+  Link2
 } from 'lucide-react';
 import Notification, { ToastMessage } from '@/components/Notification';
+import ConnectionSettingsPanel from '@/components/settings/ConnectionSettings';
+import DangerSettingsPanel from '@/components/settings/DangerSettings';
+import AccessSettingsPanel from '@/components/settings/AccessSettings';
 import { SurveyTemplate, TemplateField, TemplateFieldType } from '@/types';
 import { createDefaultTemplate, FIELD_TYPES } from '@/constants/template';
 import {
@@ -34,6 +41,8 @@ import {
   templateToCsv,
   templateToJson
 } from '@/lib/template';
+
+type SettingsTab = 'template' | 'connection' | 'access' | 'danger';
 
 interface FieldFormState {
   label: string;
@@ -71,6 +80,7 @@ Household Size,number,Beneficiary Information,no,
 Payout Preference,select,Financial Service Provider,no,Cash | Bank transfer | E-wallet`;
 
 export default function SettingsPage() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('template');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [draft, setDraft] = useState<SurveyTemplate | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
@@ -317,12 +327,63 @@ export default function SettingsPage() {
     <div>
       <Notification toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((item) => item.id !== id))} />
 
+      <div className="settings-tabs" role="tablist" aria-label="Settings sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'template'}
+          className={`settings-tab ${activeTab === 'template' ? 'active' : ''}`}
+          onClick={() => setActiveTab('template')}
+        >
+          <LayoutTemplate size={14} />
+          <span>Template</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'connection'}
+          className={`settings-tab ${activeTab === 'connection' ? 'active' : ''}`}
+          onClick={() => setActiveTab('connection')}
+        >
+          <Cable size={14} />
+          <span>Connection</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'access'}
+          className={`settings-tab ${activeTab === 'access' ? 'active' : ''}`}
+          onClick={() => setActiveTab('access')}
+        >
+          <Link2 size={14} />
+          <span>Access</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'danger'}
+          className={`settings-tab settings-tab-danger ${activeTab === 'danger' ? 'active' : ''}`}
+          onClick={() => setActiveTab('danger')}
+        >
+          <AlertTriangle size={14} />
+          <span>Danger</span>
+        </button>
+      </div>
+
+      {activeTab === 'connection' ? (
+        <ConnectionSettingsPanel addToast={addToast} />
+      ) : activeTab === 'access' ? (
+        <AccessSettingsPanel addToast={addToast} />
+      ) : activeTab === 'danger' ? (
+        <DangerSettingsPanel addToast={addToast} />
+      ) : (
+        <>
       <div className="glass-panel page-header" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
           <div>
             <h1 className="page-title">
               <SlidersHorizontal size={18} style={{ color: 'var(--accent-blue)' }} />
-              Settings
+              Form template
             </h1>
             <p className="page-subtitle">
               Edit the{' '}
@@ -760,6 +821,8 @@ export default function SettingsPage() {
           </button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

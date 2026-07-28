@@ -26,7 +26,7 @@ const FEATURES = [
     icon: Wifi,
     accent: 'feature-online',
     title: 'Online when you are ready',
-    body: 'Send waiting records to the central office in one action. Analytics and shared totals update as soon as you sync.',
+    body: 'Send waiting records to the cloud server in one action. Analytics and shared totals update as soon as you sync.',
   },
   {
     icon: UserRoundSearch,
@@ -56,14 +56,14 @@ const STEPS = [
   {
     step: '03',
     title: 'Sync & analyze',
-    body: 'Push records to the central office, then review progress on the analytics dashboard.',
+    body: 'Push records to the cloud server, then review progress on the analytics dashboard.',
   },
 ] as const;
 
 const PILLARS = [
   'Device-first storage until sync',
   'Dynamic survey templates',
-  'Central office reconciliation',
+  'Cloud server reconciliation',
   'Field-ready mobile encode',
 ] as const;
 
@@ -98,13 +98,13 @@ export default function LandingPage() {
             then syncs cleanly when you are back online.
           </p>
           <div className="landing-cta-row">
-            <Link href="/dashboard" className="btn btn-primary landing-cta-primary">
-              Open dashboard
+            <Link href="/login" className="btn btn-primary landing-cta-primary">
+              Admin sign-in
               <ArrowRight size={16} />
             </Link>
-            <Link href="/survey" className="btn btn-secondary landing-cta-secondary">
-              Start a survey
-            </Link>
+            <a href="#capabilities" className="btn btn-secondary landing-cta-secondary">
+              See capabilities
+            </a>
           </div>
         </div>
       </section>
@@ -201,13 +201,13 @@ export default function LandingPage() {
           <h2>Ready to profile with confidence?</h2>
           <p>Open the analytics dashboard or jump straight into a new survey.</p>
           <div className="landing-cta-row">
-            <Link href="/dashboard" className="btn btn-primary landing-cta-primary">
-              Go to dashboard
+            <Link href="/login" className="btn btn-primary landing-cta-primary">
+              Go to admin sign-in
               <ArrowRight size={16} />
             </Link>
-            <Link href="/settings" className="btn btn-secondary landing-cta-secondary">
-              Configure fields
-            </Link>
+            <a href="#how" className="btn btn-secondary landing-cta-secondary">
+              How it works
+            </a>
           </div>
         </div>
       </section>

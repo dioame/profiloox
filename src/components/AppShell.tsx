@@ -8,9 +8,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isMobileEncode = pathname?.startsWith('/m') ?? false;
   const isLanding = pathname === '/';
+  const isAuthShell =
+    pathname === '/login' || pathname?.startsWith('/access/') === true;
 
-  if (isMobileEncode) {
-    return <div className="mobile-encode-shell">{children}</div>;
+  if (isMobileEncode || isAuthShell) {
+    return <div className={isAuthShell ? 'auth-shell' : 'mobile-encode-shell'}>{children}</div>;
   }
 
   return (

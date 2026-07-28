@@ -22,7 +22,7 @@ export interface SaveSurveyResult {
   uploaded: boolean;
 }
 
-/** Save on device first, then send to central office when online. */
+/** Save on device first, then send to cloud server when online. */
 export async function saveSurveyRecord(
   template: SurveyTemplate,
   formData: Record<string, string>,

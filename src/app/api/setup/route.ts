@@ -18,11 +18,11 @@ export async function POST() {
         'Storage is ready. Survey answers are kept in fields_payload (JSON), so new template questions need no table changes.'
     });
   } catch (error: any) {
-    console.error('Preparing the central office storage failed:', error);
+    console.error('Preparing the cloud server storage failed:', error);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || 'The central office storage could not be prepared.'
+        error: error?.message || 'The cloud server storage could not be prepared.'
       },
       { status: 500 }
     );
