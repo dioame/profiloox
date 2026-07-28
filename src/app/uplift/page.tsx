@@ -113,9 +113,32 @@ export default function UpliftPage() {
 
   const refreshStats = useCallback(async () => {
     try {
-      setStats(await getLocalUpliftStats());
+      const local = await getLocalUpliftStats();
+      if (!navigator.onLine) {
+        setStats(local);
+        return;
+      }
+      const res = await fetch('/api/uplift/households?meta=1', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStats(local);
+        return;
+      }
+      const withFinancial = Number(data.withFinancial || 0);
+      const updated = Math.max(withFinancial, local.updated);
+      const pending = local.pending;
+      setStats({
+        total: Number(data.total || local.total || 0),
+        pending,
+        synced: Math.max(0, updated - pending),
+        updated
+      });
     } catch {
-      setStats({ total: 0, pending: 0, synced: 0, updated: 0 });
+      try {
+        setStats(await getLocalUpliftStats());
+      } catch {
+        setStats({ total: 0, pending: 0, synced: 0, updated: 0 });
+      }
     }
   }, []);
 
@@ -135,6 +158,25 @@ export default function UpliftPage() {
     }
   }, []);
 
+  const mergeRemoteWithLocal = useCallback(async (remote: UpliftHousehold[]) => {
+    return Promise.all(
+      remote.map(async (h) => {
+        const local = await getLocalUpliftHousehold(h.household_id);
+        if (local?.sync_status === 'pending' || local?.sync_status === 'error') {
+          return {
+            ...h,
+            financial: local.financial || h.financial,
+            sync_status: local.sync_status
+          };
+        }
+        return {
+          ...h,
+          sync_status: h.financial?.provider ? ('synced' as const) : h.sync_status
+        };
+      })
+    );
+  }, []);
+
   const search = useCallback(
     async (pageNum = 1) => {
       setLoading(true);
@@ -152,7 +194,8 @@ export default function UpliftPage() {
         pageSize: UPLIFT_PAGE_SIZE
       };
 
-      const useLocalOnly = syncStatus !== 'all' || !navigator.onLine;
+      // Pending is device-local; Updated/Synced with FSP come from the server when online.
+      const useLocalOnly = !navigator.onLine || syncStatus === 'pending';
 
       try {
         if (!useLocalOnly) {
@@ -161,6 +204,9 @@ export default function UpliftPage() {
             if (k === 'syncStatus') return;
             if (v != null && String(v).trim() !== '' && v !== 'all') qs.set(k, String(v));
           });
+          if (syncStatus === 'updated' || syncStatus === 'synced') {
+            qs.set('hasFinancial', 'yes');
+          }
           qs.set('page', String(pageNum));
           qs.set('pageSize', String(UPLIFT_PAGE_SIZE));
 
@@ -168,23 +214,12 @@ export default function UpliftPage() {
           const data = await res.json();
           if (!res.ok || !data.success) throw new Error(data.error || 'Search failed.');
 
-          const remote = (data.items || []) as UpliftHousehold[];
-          const merged = await Promise.all(
-            remote.map(async (h) => {
-              const local = await getLocalUpliftHousehold(h.household_id);
-              if (local?.sync_status === 'pending' || local?.sync_status === 'error') {
-                return {
-                  ...h,
-                  financial: local.financial || h.financial,
-                  sync_status: local.sync_status
-                };
-              }
-              return {
-                ...h,
-                sync_status: h.financial?.provider ? ('synced' as const) : h.sync_status
-              };
-            })
-          );
+          let merged = await mergeRemoteWithLocal((data.items || []) as UpliftHousehold[]);
+          if (syncStatus === 'synced') {
+            merged = merged.filter(
+              (h) => h.sync_status !== 'pending' && h.sync_status !== 'error'
+            );
+          }
           setItems(merged);
           setTotal(data.total || 0);
           setPage(data.page || pageNum);
@@ -226,7 +261,8 @@ export default function UpliftPage() {
       province,
       hasFinancial,
       syncStatus,
-      refreshStats
+      refreshStats,
+      mergeRemoteWithLocal
     ]
   );
 
@@ -698,7 +734,7 @@ export default function UpliftPage() {
                 const next = syncStatus === 'synced' ? 'all' : 'synced';
                 setSyncStatus(next);
               }}
-              title="Filter synced online"
+              title="Has FSP and already synced"
             >
               Synced <strong>{stats.synced}</strong>
             </button>
@@ -709,7 +745,7 @@ export default function UpliftPage() {
                 const next = syncStatus === 'updated' ? 'all' : 'updated';
                 setSyncStatus(next);
               }}
-              title="Filter financially updated"
+              title="Households with a financial address (FSP)"
             >
               Updated <strong>{stats.updated}</strong>
             </button>

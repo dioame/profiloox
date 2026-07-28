@@ -5,6 +5,7 @@ import { ADMIN_COOKIE, PUBLIC_COOKIE } from '@/types/auth';
 import {
   bulkUpsertUpliftHouseholds,
   countUpliftHouseholds,
+  countUpliftWithFinancial,
   listMunicipalities,
   listProvinces,
   searchUpliftHouseholds
@@ -33,12 +34,19 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     if (searchParams.get('meta') === '1') {
       const province = (searchParams.get('province') || '').trim();
-      const [total, provinces, municipalities] = await Promise.all([
+      const [total, withFinancial, provinces, municipalities] = await Promise.all([
         countUpliftHouseholds(),
+        countUpliftWithFinancial(),
         listProvinces(),
         listMunicipalities(province || undefined)
       ]);
-      return NextResponse.json({ success: true, total, provinces, municipalities });
+      return NextResponse.json({
+        success: true,
+        total,
+        withFinancial,
+        provinces,
+        municipalities
+      });
     }
 
     const result = await searchUpliftHouseholds({

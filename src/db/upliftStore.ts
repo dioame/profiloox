@@ -119,6 +119,19 @@ export async function countUpliftHouseholds(): Promise<number> {
   });
 }
 
+/** Households that already have a financial address on the server. */
+export async function countUpliftWithFinancial(): Promise<number> {
+  return withClient(async (client) => {
+    const result = await client.execute(
+      `SELECT COUNT(*) AS c FROM uplift_households
+       WHERE financial_payload IS NOT NULL
+         AND financial_payload != ''
+         AND financial_payload != 'null'`
+    );
+    return Number(result.rows[0]?.c || 0);
+  });
+}
+
 export async function getUpliftHousehold(id: string): Promise<UpliftHousehold | null> {
   return withClient(async (client) => {
     const result = await client.execute({
