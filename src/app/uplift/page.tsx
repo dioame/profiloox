@@ -10,6 +10,7 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  Upload,
   UserRound,
   Wallet,
   X
@@ -79,6 +80,7 @@ export default function UpliftPage() {
   const [editingEntry, setEditingEntry] = useState<UpliftFinancial | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [importing, setImporting] = useState(false);
   const [creatingLink, setCreatingLink] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
 
@@ -382,6 +384,30 @@ export default function UpliftPage() {
     addToast('success', 'Encoder name saved.');
   };
 
+  const handleImport = async (file: File | null) => {
+    if (!file || !isAdmin) return;
+    if (!isOnline) {
+      addToast('error', 'Connect to the internet to import Excel.');
+      return;
+    }
+    setImporting(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/uplift/households', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Import failed.');
+      addToast('success', data.message || 'Import complete.');
+      await loadMeta();
+      await search(1);
+      await refreshStats();
+    } catch (err: any) {
+      addToast('error', err?.message || 'Import failed.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleExport = async () => {
     if (!isOnline) {
       addToast('error', 'Connect to the internet to export Excel.');
@@ -670,6 +696,20 @@ export default function UpliftPage() {
         <div className="toolbar uplift-toolbar" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           {isAdmin && (
             <>
+              <label className="btn btn-secondary" style={{ cursor: importing ? 'wait' : 'pointer' }}>
+                {importing ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
+                <span className="uplift-btn-label">{importing ? 'Importing…' : 'Import Excel'}</span>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  disabled={importing || !isOnline}
+                  onChange={(e) => {
+                    void handleImport(e.target.files?.[0] || null);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
               <button className="btn btn-secondary" onClick={() => void handleExport()} disabled={exporting}>
                 {exporting ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
                 <span className="uplift-btn-label">Export</span>
