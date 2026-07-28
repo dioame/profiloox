@@ -14,7 +14,8 @@ import {
   Sun,
   Moon,
   LogOut,
-  LogIn
+  LogIn,
+  Wallet
 } from 'lucide-react';
 import SyncBadge from './SyncBadge';
 import { PublicScope } from '@/types/auth';
@@ -104,13 +105,13 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
         if (data.role === 'admin') {
           setAuth({
             role: 'admin',
-            scopes: ['dashboard', 'survey', 'records'],
+            scopes: ['dashboard', 'survey', 'records', 'uplift'],
             username: data.username
           });
         } else if (data.role === 'public') {
           setAuth({
             role: 'public',
-            scopes: data.scopes || ['dashboard', 'survey', 'records'],
+            scopes: data.scopes || ['dashboard', 'survey', 'records', 'uplift'],
             label: data.label
           });
         } else {
@@ -211,6 +212,17 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
                 >
                   <Database size={14} />
                   <span>Records</span>
+                </Link>
+              </li>
+            )}
+            {canSee('uplift') && (
+              <li>
+                <Link
+                  href="/uplift"
+                  className={`nav-link ${pathname === '/uplift' ? 'active' : ''}`}
+                >
+                  <Wallet size={14} />
+                  <span>Uplift</span>
                 </Link>
               </li>
             )}
@@ -332,6 +344,16 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
                 >
                   <Database size={18} />
                   <span>Records</span>
+                </Link>
+              )}
+              {canSee('uplift') && (
+                <Link
+                  href="/uplift"
+                  className={`nav-link ${pathname === '/uplift' ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <Wallet size={18} />
+                  <span>Uplift</span>
                 </Link>
               )}
               {isAdmin && (

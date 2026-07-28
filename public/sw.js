@@ -1,4 +1,4 @@
-const CACHE_NAME = 'profiloox-survey-v6';
+const CACHE_NAME = 'profiloox-survey-v7';
 
 // Minimal install shell — full offline pack is filled by OfflinePrepGate.
 const ASSETS_TO_CACHE = ['/', '/manifest.json', '/profiloo.png'];

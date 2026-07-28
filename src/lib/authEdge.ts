@@ -23,6 +23,9 @@ export function publicPathAllowed(pathname: string, scopes: PublicScope[]): bool
   if (pathname.startsWith('/api/template')) {
     return scopes.includes('survey');
   }
+  if (pathname.startsWith('/api/uplift')) {
+    return scopes.includes('uplift');
+  }
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     return scopes.includes('dashboard');
   }
@@ -31,6 +34,9 @@ export function publicPathAllowed(pathname: string, scopes: PublicScope[]): bool
   }
   if (pathname === '/records' || pathname.startsWith('/records/')) {
     return scopes.includes('records');
+  }
+  if (pathname === '/uplift' || pathname.startsWith('/uplift/')) {
+    return scopes.includes('uplift');
   }
   return false;
 }
@@ -110,7 +116,7 @@ export async function verifyPublicSessionEdge(
 }
 
 export function isPublicModulePath(pathname: string): boolean {
-  return publicPathAllowed(pathname, ['dashboard', 'survey', 'records']);
+  return publicPathAllowed(pathname, ['dashboard', 'survey', 'records', 'uplift']);
 }
 
 export function pathNeedsAuth(pathname: string): boolean {
@@ -151,7 +157,7 @@ export async function resolveSession(cookies: {
   get: (name: string) => { value: string } | undefined;
 }): Promise<{ kind: SessionKind; scopes: PublicScope[] }> {
   const admin = await verifyAdminSessionEdge(cookies.get(ADMIN_COOKIE)?.value);
-  if (admin) return { kind: 'admin', scopes: ['dashboard', 'survey', 'records'] };
+  if (admin) return { kind: 'admin', scopes: ['dashboard', 'survey', 'records', 'uplift'] };
 
   const pub = await verifyPublicSessionEdge(cookies.get(PUBLIC_COOKIE)?.value);
   if (pub) return { kind: 'public', scopes: pub.scopes };

@@ -26,7 +26,7 @@ export async function middleware(request: NextRequest) {
       const next = request.nextUrl.searchParams.get('next');
       const target =
         next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
-      return redirectToPath(target);
+      return redirectToPath(target, request);
     }
     return NextResponse.next();
   }
@@ -45,7 +45,7 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ success: false, error: 'Admin sign-in required.' }, { status: 401 });
     }
-    return redirectToPath(`/login?next=${encodeURIComponent(pathname)}`);
+    return redirectToPath(`/login?next=${encodeURIComponent(pathname)}`, request);
   }
 
   if (session.kind === 'public' && publicPathAllowed(pathname, session.scopes)) {
@@ -59,7 +59,7 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  return redirectToPath(`/login?next=${encodeURIComponent(pathname)}`);
+  return redirectToPath(`/login?next=${encodeURIComponent(pathname)}`, request);
 }
 
 export const config = {

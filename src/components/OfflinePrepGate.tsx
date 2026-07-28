@@ -19,7 +19,8 @@ type OfflinePrepGateProps = {
 };
 
 /**
- * Blocking modal: user cannot proceed until offline assets finish downloading.
+ * Blocking modal: download app shell assets only (pages, chunks, template).
+ * Household master data is downloaded separately on /uplift.
  */
 export default function OfflinePrepGate({
   open,

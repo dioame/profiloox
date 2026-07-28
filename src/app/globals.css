@@ -1794,7 +1794,7 @@ h1, h2, h3, h4, h5, h6 {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
   background:
     radial-gradient(ellipse 70% 50% at 50% 0%, rgba(29, 111, 232, 0.14), transparent 60%),
     var(--bg-app);
@@ -1803,6 +1803,17 @@ h1, h2, h3, h4, h5, h6 {
 .login-card {
   width: min(420px, 100%);
   padding: 1.5rem 1.35rem 1.4rem;
+}
+
+.login-card .form-input {
+  font-size: 16px;
+  min-height: 2.75rem;
+}
+
+.login-card .btn {
+  min-height: 2.75rem;
+  width: 100%;
+  justify-content: center;
 }
 
 .login-brand {
@@ -2104,8 +2115,24 @@ h1, h2, h3, h4, h5, h6 {
 
 .offline-prep-card {
   width: min(440px, 100%);
+  max-height: min(92vh, 720px);
+  overflow: auto;
   padding: 1.35rem 1.25rem 1.2rem;
   text-align: center;
+}
+
+@media (max-width: 480px) {
+  .offline-prep-card {
+    width: 100%;
+    margin: 0 0.35rem;
+    padding: 1.1rem 0.95rem 1rem;
+  }
+
+  .offline-prep-area .form-select,
+  .offline-prep-area .btn {
+    min-height: 2.75rem;
+    font-size: 16px;
+  }
 }
 
 .offline-prep-icon {
@@ -2188,6 +2215,617 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 0.75rem;
   line-height: 1.4;
   text-align: left;
+}
+
+.offline-prep-area {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  margin: 0.35rem 0 0.85rem;
+}
+
+.offline-prep-area-count {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* —— Uplift Pay —— */
+.uplift-page {
+  padding-bottom: 1rem;
+}
+
+.uplift-link-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.uplift-link-banner code {
+  flex: 1;
+  min-width: 12rem;
+  font-size: 0.78rem;
+  word-break: break-all;
+  padding: 0.35rem 0.5rem;
+  background: var(--bg-app);
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+}
+
+.uplift-search-grid {
+  margin-bottom: 0.75rem;
+}
+
+.uplift-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.uplift-list-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.uplift-list-actions .btn {
+  min-height: 2.5rem;
+}
+
+.uplift-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.uplift-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: -0.25rem 0 0.85rem;
+}
+
+.uplift-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uplift-chip-clear {
+  border: none;
+  background: transparent;
+  color: var(--accent-blue);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.28rem 0.4rem;
+}
+
+.uplift-search-modal {
+  width: min(560px, 100%);
+}
+
+.uplift-result-meta {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.65rem;
+}
+
+.uplift-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.uplift-pagination .btn {
+  min-height: 2.5rem;
+  min-width: 5.5rem;
+}
+
+.uplift-table-desktop {
+  display: block;
+}
+
+.uplift-card-list {
+  display: none;
+}
+
+.uplift-empty {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 1.25rem 0.5rem;
+  margin: 0;
+}
+
+.uplift-hh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.85rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.uplift-hh-card + .uplift-hh-card {
+  margin-top: 0.55rem;
+}
+
+.uplift-hh-card:active {
+  border-color: var(--accent-blue);
+  background: var(--bg-card-hover, var(--bg-app));
+}
+
+.uplift-hh-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.uplift-hh-card-top strong {
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.uplift-hh-badge {
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65rem !important;
+}
+
+.uplift-hh-pending {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.uplift-hh-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.uplift-hh-id {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.uplift-detail-modal {
+  width: min(720px, 100%);
+  max-height: min(92vh, 900px);
+  overflow: auto;
+  background: var(--bg-card);
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  padding: 1.25rem 1.35rem 1.5rem;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  -webkit-overflow-scrolling: touch;
+}
+
+.uplift-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-card);
+  padding-bottom: 0.35rem;
+}
+
+.uplift-detail-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.uplift-detail-header p {
+  margin: 0.25rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.uplift-modal-close {
+  flex-shrink: 0;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+}
+
+.uplift-section-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.uplift-section-sub {
+  margin: 0.2rem 0 0.85rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.uplift-financial-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+}
+
+.uplift-financial-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1;
+}
+
+.uplift-financial-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.uplift-touch-input {
+  font-size: 16px !important;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.75rem !important;
+}
+
+.uplift-card-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 0.15rem;
+}
+
+.uplift-card-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.uplift-card-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.uplift-card-preview {
+  min-height: 140px;
+  border: 1.5px dashed var(--border-subtle);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  background: var(--bg-app);
+  overflow: hidden;
+  width: 100%;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.uplift-card-preview.has-image {
+  border-style: solid;
+  padding: 0;
+}
+
+.uplift-card-preview img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  display: block;
+}
+
+.uplift-card-preview p,
+.uplift-card-empty {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.uplift-card-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.uplift-card-empty svg {
+  color: var(--accent-blue);
+  opacity: 0.85;
+}
+
+.uplift-card-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.uplift-card-actions .btn {
+  flex: 1;
+  min-height: 2.75rem;
+}
+
+.uplift-info-box {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.uplift-info-box svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--accent-blue);
+}
+
+.uplift-rules {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.uplift-certify {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0.35rem 0;
+}
+
+.uplift-certify input {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.uplift-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.uplift-form-footer .btn {
+  min-height: 2.75rem;
+}
+
+.uplift-form-footer-sticky .btn-primary {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.uplift-field-error {
+  margin: 0;
+  color: var(--accent-rose);
+  font-size: 0.82rem;
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.55rem;
+  background: var(--bg-app);
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+}
+
+.detail-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.detail-value {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+@media (max-width: 768px) {
+  .uplift-page-header {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 0.75rem;
+  }
+
+  .uplift-toolbar {
+    width: 100%;
+  }
+
+  .uplift-toolbar .btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 2.6rem;
+  }
+
+  .uplift-list-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .uplift-list-actions {
+    width: 100%;
+  }
+
+  .uplift-list-actions .btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .uplift-search-modal {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+    border: none;
+    padding: 0.85rem 0.9rem 0;
+    box-shadow: none;
+  }
+
+  .uplift-financial-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .uplift-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .uplift-table-desktop {
+    display: none;
+  }
+
+  .uplift-card-list {
+    display: block;
+  }
+
+  .uplift-modal-backdrop {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .uplift-detail-modal {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+    border: none;
+    padding: 0.85rem 0.9rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: none;
+  }
+
+  .uplift-detail-modal.is-editing {
+    padding-bottom: 0;
+  }
+
+  .uplift-detail-header h2 {
+    font-size: 1.05rem;
+  }
+
+  .uplift-form-footer-sticky {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin: 0.75rem -0.9rem 0;
+    padding: 0.75rem 0.9rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(to top, var(--bg-card) 70%, transparent);
+    border-top: 1px solid var(--border-subtle);
+    justify-content: stretch;
+  }
+
+  .uplift-form-footer-sticky .btn {
+    flex: 1;
+  }
+
+  .uplift-financial-form .uplift-form-footer-sticky {
+    margin-left: -0.9rem;
+    margin-right: -0.9rem;
+  }
+
+  .uplift-card-preview {
+    min-height: 170px;
+  }
+
+  .uplift-card-preview img {
+    height: 190px;
+  }
+
+  .uplift-certify {
+    font-size: 0.84rem;
+  }
+
+  .uplift-pagination {
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .uplift-btn-label {
+    font-size: 0.78rem;
+  }
+
+  .page-subtitle {
+    font-size: 0.78rem;
+  }
 }
 
 

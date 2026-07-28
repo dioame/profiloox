@@ -23,6 +23,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         (pathname.startsWith('/dashboard') ||
           pathname.startsWith('/survey') ||
           pathname.startsWith('/records') ||
+          pathname.startsWith('/uplift') ||
           pathname.startsWith('/settings'))
     );
 
@@ -78,7 +79,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           router.refresh();
         }}
         title="Download offline assets"
-        description="Finish downloading before using the dashboard, survey, or records. This lets the app work without internet."
+        description="Finish downloading app files before continuing. Household data for Uplift is downloaded separately when you open Uplift."
       />
     </div>
   );

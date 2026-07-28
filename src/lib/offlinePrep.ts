@@ -1,13 +1,91 @@
 /** Cache version — bump when offline pack contents change. */
-export const OFFLINE_CACHE_NAME = 'profiloox-survey-v6';
+export const OFFLINE_CACHE_NAME = 'profiloox-survey-v7';
 export const OFFLINE_READY_KEY = 'profiloox-offline-ready';
 export const ENCODER_NAME_KEY = 'profiloox-encoder-name';
+export const UPLIFT_AREA_KEY = 'profiloox-uplift-offline-area';
+export const UPLIFT_HOUSEHOLDS_READY_KEY = 'profiloox-uplift-households-ready';
+
+export type UpliftAreaFilter = {
+  province: string;
+  municipality: string;
+};
+
+export type UpliftHouseholdsReadyInfo = {
+  readyAt: string;
+  province: string;
+  municipality: string;
+  count: number;
+};
+
+export function getStoredUpliftArea(): UpliftAreaFilter {
+  if (typeof window === 'undefined') return { province: '', municipality: '' };
+  try {
+    const raw = localStorage.getItem(UPLIFT_AREA_KEY);
+    if (!raw) return { province: '', municipality: '' };
+    const parsed = JSON.parse(raw) as Partial<UpliftAreaFilter>;
+    return {
+      province: String(parsed.province || '').trim(),
+      municipality: String(parsed.municipality || '').trim()
+    };
+  } catch {
+    return { province: '', municipality: '' };
+  }
+}
+
+export function setStoredUpliftArea(area: UpliftAreaFilter): void {
+  localStorage.setItem(
+    UPLIFT_AREA_KEY,
+    JSON.stringify({
+      province: area.province.trim(),
+      municipality: area.municipality.trim()
+    })
+  );
+}
+
+export function isUpliftHouseholdsReady(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(UPLIFT_HOUSEHOLDS_READY_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as UpliftHouseholdsReadyInfo;
+    return Boolean(parsed.readyAt);
+  } catch {
+    return false;
+  }
+}
+
+export function markUpliftHouseholdsReady(area: UpliftAreaFilter, count: number): void {
+  const payload: UpliftHouseholdsReadyInfo = {
+    readyAt: new Date().toISOString(),
+    province: area.province.trim(),
+    municipality: area.municipality.trim(),
+    count
+  };
+  localStorage.setItem(UPLIFT_HOUSEHOLDS_READY_KEY, JSON.stringify(payload));
+  setStoredUpliftArea(area);
+}
+
+export function clearUpliftHouseholdsReady(): void {
+  localStorage.removeItem(UPLIFT_HOUSEHOLDS_READY_KEY);
+}
+
+export function getUpliftHouseholdsReadyInfo(): UpliftHouseholdsReadyInfo | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(UPLIFT_HOUSEHOLDS_READY_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as UpliftHouseholdsReadyInfo;
+  } catch {
+    return null;
+  }
+}
 
 const CORE_ASSETS = [
   '/',
   '/dashboard',
   '/survey',
   '/records',
+  '/uplift',
   '/manifest.json',
   '/profiloo.png',
   '/favicon.ico',
@@ -180,10 +258,87 @@ async function syncActiveTemplate(): Promise<void> {
   }
 }
 
+/** Download uplift households into IndexedDB in chunks (optional if no uplift access). */
+async function syncUpliftHouseholds(
+  onProgress?: (progress: OfflinePrepProgress) => void,
+  area?: UpliftAreaFilter
+): Promise<number> {
+  try {
+    const { clearLocalUpliftHouseholds, bulkPutLocalUplift } = await import('@/db/indexedDB');
+    const { UPLIFT_DOWNLOAD_CHUNK } = await import('@/constants/uplift');
+
+    const province = (area?.province || '').trim();
+    const municipality = (area?.municipality || '').trim();
+    const areaLabel = [municipality, province].filter(Boolean).join(', ') || 'all areas';
+
+    let page = 1;
+    let totalPages = 1;
+    let total = 0;
+    let first = true;
+
+    while (page <= totalPages) {
+      onProgress?.({
+        total: Math.max(totalPages, 1),
+        done: page - 1,
+        current: `Uplift households · ${areaLabel} (page ${page})…`,
+        percent: Math.round(((page - 1) / Math.max(totalPages, 1)) * 100),
+        mode: canUseCacheApi() ? 'cache' : 'http'
+      });
+
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(UPLIFT_DOWNLOAD_CHUNK)
+      });
+      if (province) qs.set('province', province);
+      if (municipality) qs.set('municipality', municipality);
+
+      const res = await fetch(`/api/uplift/download-pack?${qs}`, {
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
+      if (res.status === 401 || res.status === 403) return 0;
+      if (!res.ok) return 0;
+      const data = await res.json();
+      if (!data.success) return 0;
+
+      if (first) {
+        await clearLocalUpliftHouseholds();
+        first = false;
+      }
+
+      total = Number(data.total || 0);
+      totalPages = Number(data.totalPages || 1);
+      if (Array.isArray(data.items) && data.items.length) {
+        await bulkPutLocalUplift(data.items);
+      }
+
+      if (data.done || page >= totalPages) break;
+      page += 1;
+    }
+
+    if (area) setStoredUpliftArea(area);
+
+    onProgress?.({
+      total: Math.max(totalPages, 1),
+      done: totalPages,
+      current: total
+        ? `Cached ${total.toLocaleString()} households (${areaLabel})`
+        : `No uplift households for ${areaLabel}`,
+      percent: 100,
+      mode: canUseCacheApi() ? 'cache' : 'http'
+    });
+
+    return total;
+  } catch {
+    /* optional — uplift scope may not be granted */
+    return 0;
+  }
+}
+
 async function collectAssetPaths(origin: string): Promise<string[]> {
   const assetPaths = new Set<string>(CORE_ASSETS);
 
-  for (const path of ['/dashboard', '/survey', '/records', '/']) {
+  for (const path of ['/dashboard', '/survey', '/records', '/uplift', '/']) {
     try {
       const res = await fetch(path, {
         cache: 'reload',
@@ -226,7 +381,7 @@ async function downloadHttpWarmPack(
     });
 
     const result = await fetchAsset(path);
-    if (result === 'ok' && (path === '/dashboard' || path === '/survey' || path === '/records')) {
+    if (result === 'ok' && (path === '/dashboard' || path === '/survey' || path === '/records' || path === '/uplift')) {
       okModules += 1;
     }
 
@@ -267,7 +422,7 @@ async function downloadCachePack(
     });
 
     const result = await putInCache(cache, path);
-    if (result === 'ok' && (path === '/dashboard' || path === '/survey' || path === '/records')) {
+    if (result === 'ok' && (path === '/dashboard' || path === '/survey' || path === '/records' || path === '/uplift')) {
       cachedAppPages += 1;
     }
 
@@ -288,6 +443,7 @@ async function downloadCachePack(
     keyPaths.includes('/dashboard') ||
     keyPaths.includes('/survey') ||
     keyPaths.includes('/records') ||
+    keyPaths.includes('/uplift') ||
     cachedAppPages > 0;
   const hasChunks = keyPaths.some((p) => p.startsWith('/_next/'));
 
@@ -301,8 +457,8 @@ async function downloadCachePack(
 }
 
 /**
- * Download app files for offline use.
- * Uses Cache API on HTTPS/localhost; falls back to warm-fetch + local template on plain HTTP.
+ * Download app files for offline use (pages, chunks, template).
+ * Household master data is NOT included — use downloadUpliftAreaPack on /uplift.
  */
 export async function downloadOfflinePack(
   onProgress?: (progress: OfflinePrepProgress) => void
@@ -332,4 +488,15 @@ export async function downloadOfflinePack(
 
   // Plain HTTP server (common LAN deploy): Cache API is blocked by the browser.
   await downloadHttpWarmPack(urls, onProgress);
+}
+
+/** Download household master data for a province/city (Uplift only). */
+export async function downloadUpliftAreaPack(
+  area: UpliftAreaFilter,
+  onProgress?: (progress: OfflinePrepProgress) => void
+): Promise<number> {
+  setStoredUpliftArea(area);
+  const total = await syncUpliftHouseholds(onProgress, area);
+  markUpliftHouseholdsReady(area, total);
+  return total;
 }

@@ -1,13 +1,20 @@
 import Dexie, { Table } from 'dexie';
 import { SurveyRecord } from '@/types';
+import type { UpliftHousehold, UpliftSearchParams, UpliftSearchResult } from '@/types/uplift';
 
 export class SurveyDatabase extends Dexie {
   records!: Table<SurveyRecord, string>;
+  upliftHouseholds!: Table<UpliftHousehold, string>;
 
   constructor() {
     super('SurveyPWA_DB');
     this.version(1).stores({
       records: 'record_id, collection_date, beneficiary_id, pcn_or_ephilid, sync_status, created_at'
+    });
+    this.version(2).stores({
+      records: 'record_id, collection_date, beneficiary_id, pcn_or_ephilid, sync_status, created_at',
+      upliftHouseholds:
+        'household_id, last_name, first_name, middle_name, birth_date, city_municipality, updated_at, sync_status'
     });
   }
 }
@@ -87,4 +94,112 @@ export async function getLocalStats(): Promise<{ total: number; synced: number; 
   const synced = await db.records.where('sync_status').equals('synced').count();
   const pending = await db.records.where('sync_status').equals('pending').count();
   return { total, synced, pending };
+}
+
+/** Replace local uplift cache with a downloaded pack (chunk-friendly). */
+export async function clearLocalUpliftHouseholds(): Promise<void> {
+  await db.upliftHouseholds.clear();
+}
+
+export async function bulkPutLocalUplift(items: UpliftHousehold[]): Promise<void> {
+  if (!items.length) return;
+  await db.upliftHouseholds.bulkPut(
+    items.map((h) => ({ ...h, sync_status: h.sync_status || 'synced' }))
+  );
+}
+
+export async function saveLocalUpliftHousehold(household: UpliftHousehold): Promise<void> {
+  await db.upliftHouseholds.put({
+    ...household,
+    sync_status: household.sync_status || 'pending',
+    updated_at: new Date().toISOString()
+  });
+}
+
+export async function getLocalUpliftHousehold(id: string): Promise<UpliftHousehold | undefined> {
+  return db.upliftHouseholds.get(id);
+}
+
+export async function getPendingUpliftUpdates(): Promise<UpliftHousehold[]> {
+  return db.upliftHouseholds.where('sync_status').equals('pending').toArray();
+}
+
+export async function countLocalUplift(): Promise<number> {
+  return db.upliftHouseholds.count();
+}
+
+function matchesUplift(h: UpliftHousehold, params: UpliftSearchParams): boolean {
+  const q = (params.q || '').trim().toLowerCase();
+  if (q) {
+    const hay = [
+      h.first_name,
+      h.middle_name,
+      h.last_name,
+      h.household_id,
+      h.birth_date
+    ]
+      .join(' ')
+      .toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  if (params.firstName?.trim()) {
+    if (!h.first_name.toLowerCase().includes(params.firstName.trim().toLowerCase())) return false;
+  }
+  if (params.middleName?.trim()) {
+    if (!h.middle_name.toLowerCase().includes(params.middleName.trim().toLowerCase())) return false;
+  }
+  if (params.lastName?.trim()) {
+    if (!h.last_name.toLowerCase().includes(params.lastName.trim().toLowerCase())) return false;
+  }
+  if (params.birthDate?.trim()) {
+    if (h.birth_date !== params.birthDate.trim()) return false;
+  }
+  if (params.municipality?.trim()) {
+    if (!h.city_municipality.toLowerCase().includes(params.municipality.trim().toLowerCase())) {
+      return false;
+    }
+  }
+  if (params.province?.trim()) {
+    if (!h.province.toLowerCase().includes(params.province.trim().toLowerCase())) {
+      return false;
+    }
+  }
+  if (params.hasFinancial === 'yes' && !h.financial?.provider) return false;
+  if (params.hasFinancial === 'no' && h.financial?.provider) return false;
+  return true;
+}
+
+export async function searchLocalUplift(
+  params: UpliftSearchParams
+): Promise<UpliftSearchResult> {
+  const page = Math.max(1, Number(params.page) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 25));
+
+  // Prefer indexed last_name prefix when searching by last name alone
+  let candidates: UpliftHousehold[];
+  const ln = params.lastName?.trim();
+  if (ln && !params.q?.trim()) {
+    const upper = ln.toUpperCase();
+    candidates = await db.upliftHouseholds
+      .where('last_name')
+      .startsWith(upper)
+      .toArray();
+  } else {
+    candidates = await db.upliftHouseholds.toArray();
+  }
+
+  const filtered = candidates
+    .filter((h) => matchesUplift(h, params))
+    .sort((a, b) => {
+      const byLast = a.last_name.localeCompare(b.last_name);
+      if (byLast !== 0) return byLast;
+      return a.first_name.localeCompare(b.first_name);
+    });
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const start = (page - 1) * pageSize;
+  const items = filtered.slice(start, start + pageSize);
+
+  return { items, total, page, pageSize, totalPages };
 }

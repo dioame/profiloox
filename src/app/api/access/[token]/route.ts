@@ -41,11 +41,13 @@ export async function POST(
       label: link.label,
       scopes: link.scopes,
       expiresAt: link.expiresAt,
-      redirectTo: link.scopes.includes('dashboard')
-        ? '/dashboard'
-        : link.scopes.includes('survey')
-          ? '/survey'
-          : '/records'
+      redirectTo: link.scopes.includes('uplift')
+        ? '/uplift'
+        : link.scopes.includes('dashboard')
+          ? '/dashboard'
+          : link.scopes.includes('survey')
+            ? '/survey'
+            : '/records'
     });
 
     response.cookies.set(PUBLIC_COOKIE, session, cookieOptions(24 * 3600));

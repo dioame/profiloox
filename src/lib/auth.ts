@@ -140,6 +140,9 @@ export function publicPathAllowed(pathname: string, scopes: PublicScope[]): bool
   if (pathname.startsWith('/api/template')) {
     return scopes.includes('survey');
   }
+  if (pathname.startsWith('/api/uplift')) {
+    return scopes.includes('uplift');
+  }
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     return scopes.includes('dashboard');
   }
@@ -148,6 +151,9 @@ export function publicPathAllowed(pathname: string, scopes: PublicScope[]): bool
   }
   if (pathname === '/records' || pathname.startsWith('/records/')) {
     return scopes.includes('records');
+  }
+  if (pathname === '/uplift' || pathname.startsWith('/uplift/')) {
+    return scopes.includes('uplift');
   }
   return false;
 }

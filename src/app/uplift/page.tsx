@@ -1,0 +1,1024 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Link2,
+  Loader2,
+  MapPin,
+  Search,
+  Upload,
+  Wallet,
+  X
+} from 'lucide-react';
+import Notification, { ToastMessage } from '@/components/Notification';
+import FinancialAddressForm from '@/components/uplift/FinancialAddressForm';
+import UpliftHouseholdPrepGate from '@/components/uplift/UpliftHouseholdPrepGate';
+import {
+  getLocalUpliftHousehold,
+  getPendingUpliftUpdates,
+  saveLocalUpliftHousehold,
+  searchLocalUplift
+} from '@/db/indexedDB';
+import {
+  clearUpliftHouseholdsReady,
+  getStoredEncoderName,
+  isUpliftHouseholdsReady,
+  setStoredEncoderName
+} from '@/lib/offlinePrep';
+import { UPLIFT_DISPLAY_FIELDS, UPLIFT_PAGE_SIZE } from '@/constants/uplift';
+import type { UpliftFinancial, UpliftHousehold } from '@/types/uplift';
+
+type AuthRole = 'admin' | 'public' | 'anonymous';
+
+export default function UpliftPage() {
+  const [role, setRole] = useState<AuthRole>('anonymous');
+  const [isOnline, setIsOnline] = useState(true);
+  const [encoderName, setEncoderName] = useState('');
+  const [encoderDraft, setEncoderDraft] = useState('');
+
+  const [q, setQ] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [middleName, setMiddleName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [municipality, setMunicipality] = useState('');
+  const [province, setProvince] = useState('');
+  const [hasFinancial, setHasFinancial] = useState<'all' | 'yes' | 'no'>('all');
+  const [municipalities, setMunicipalities] = useState<string[]>([]);
+  const [provinces, setProvinces] = useState<string[]>([]);
+  const [householdsReady, setHouseholdsReady] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    setHouseholdsReady(isUpliftHouseholdsReady());
+  }, []);
+
+  const [items, setItems] = useState<UpliftHousehold[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+
+  const [selected, setSelected] = useState<UpliftHousehold | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [importing, setImporting] = useState(false);
+  const [creatingLink, setCreatingLink] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const isAdmin = role === 'admin';
+
+  const addToast = (type: 'success' | 'error' | 'info', message: string) => {
+    const id = Date.now().toString();
+    setToasts((prev) => [...prev, { id, type, message }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);
+  };
+
+  useEffect(() => {
+    const stored = getStoredEncoderName();
+    setEncoderName(stored);
+    setEncoderDraft(stored);
+    setIsOnline(navigator.onLine);
+
+    fetch('/api/auth/me')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.role === 'admin') setRole('admin');
+        else if (data.role === 'public') setRole('public');
+        else setRole('anonymous');
+      })
+      .catch(() => setRole('anonymous'));
+
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+
+  const loadMeta = useCallback(async (prov?: string) => {
+    if (!navigator.onLine) return;
+    try {
+      const qs = new URLSearchParams({ meta: '1' });
+      if (prov) qs.set('province', prov);
+      const res = await fetch(`/api/uplift/households?${qs}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.provinces)) setProvinces(data.provinces);
+        if (Array.isArray(data.municipalities)) setMunicipalities(data.municipalities);
+      }
+    } catch {
+      /* offline */
+    }
+  }, []);
+
+  const search = useCallback(
+    async (pageNum = 1) => {
+      setLoading(true);
+      const params = {
+        q,
+        firstName,
+        middleName,
+        lastName,
+        birthDate,
+        municipality,
+        province,
+        hasFinancial,
+        page: pageNum,
+        pageSize: UPLIFT_PAGE_SIZE
+      };
+
+      try {
+        if (navigator.onLine) {
+          const qs = new URLSearchParams();
+          Object.entries(params).forEach(([k, v]) => {
+            if (v != null && String(v).trim() !== '' && v !== 'all') qs.set(k, String(v));
+          });
+          qs.set('page', String(pageNum));
+          qs.set('pageSize', String(UPLIFT_PAGE_SIZE));
+
+          const res = await fetch(`/api/uplift/households?${qs}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Search failed.');
+          setItems(data.items || []);
+          setTotal(data.total || 0);
+          setPage(data.page || pageNum);
+          setTotalPages(data.totalPages || 1);
+        } else {
+          const data = await searchLocalUplift(params);
+          setItems(data.items);
+          setTotal(data.total);
+          setPage(data.page);
+          setTotalPages(data.totalPages);
+        }
+      } catch (err: any) {
+        // Fall back to local IndexedDB
+        try {
+          const data = await searchLocalUplift(params);
+          setItems(data.items);
+          setTotal(data.total);
+          setPage(data.page);
+          setTotalPages(data.totalPages);
+          if (navigator.onLine) {
+            addToast('info', 'Showing offline cache (server unavailable).');
+          }
+        } catch {
+          addToast('error', err?.message || 'Could not search households.');
+          setItems([]);
+          setTotal(0);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [q, firstName, middleName, lastName, birthDate, municipality, province, hasFinancial]
+  );
+
+  useEffect(() => {
+    loadMeta();
+    search(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const syncPending = useCallback(async () => {
+    if (!navigator.onLine) return;
+    const pending = await getPendingUpliftUpdates();
+    for (const h of pending) {
+      if (!h.financial) continue;
+      try {
+        const res = await fetch(`/api/uplift/households/${encodeURIComponent(h.household_id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(h.financial)
+        });
+        const data = await res.json();
+        if (res.ok && data.success && data.data) {
+          await saveLocalUpliftHousehold({ ...data.data, sync_status: 'synced' });
+        }
+      } catch {
+        /* retry later */
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOnline) syncPending();
+  }, [isOnline, syncPending]);
+
+  const openHousehold = async (h: UpliftHousehold) => {
+    let full = h;
+    if (navigator.onLine) {
+      try {
+        const res = await fetch(`/api/uplift/households/${encodeURIComponent(h.household_id)}`, {
+          cache: 'no-store'
+        });
+        const data = await res.json();
+        if (data.success && data.data) full = data.data;
+      } catch {
+        const local = await getLocalUpliftHousehold(h.household_id);
+        if (local) full = local;
+      }
+    } else {
+      const local = await getLocalUpliftHousehold(h.household_id);
+      if (local) full = local;
+    }
+    setSelected(full);
+    setEditing(false);
+  };
+
+  const saveEncoderName = () => {
+    const name = encoderDraft.trim();
+    if (!name) {
+      addToast('error', 'Enter your full name.');
+      return;
+    }
+    setStoredEncoderName(name);
+    setEncoderName(name);
+    addToast('success', 'Encoder name saved.');
+  };
+
+  const handleImport = async (file: File | null) => {
+    if (!file || !isAdmin) return;
+    setImporting(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/uplift/households', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Import failed.');
+      addToast('success', data.message || 'Import complete.');
+      await loadMeta();
+      await search(1);
+    } catch (err: any) {
+      addToast('error', err?.message || 'Import failed.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleExportAdmin = async () => {
+    if (!isAdmin) return;
+    try {
+      const qs = new URLSearchParams();
+      if (municipality) qs.set('municipality', municipality);
+      if (province) qs.set('province', province);
+      const res = await fetch(`/api/uplift/export?${qs}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Export failed.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `uplift_export_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      addToast('success', 'Export downloaded.');
+    } catch (err: any) {
+      addToast('error', err?.message || 'Export failed.');
+    }
+  };
+
+  const handleExportOne = async (h: UpliftHousehold) => {
+    try {
+      if (navigator.onLine) {
+        const res = await fetch(`/api/uplift/export?id=${encodeURIComponent(h.household_id)}`);
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Export failed.');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `uplift_${h.household_id.replace(/[^\w-]+/g, '_')}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        addToast('error', 'Connect to the internet to export Excel.');
+        return;
+      }
+      addToast('success', 'Household export downloaded.');
+    } catch (err: any) {
+      addToast('error', err?.message || 'Export failed.');
+    }
+  };
+
+  const handleGenerateLink = async () => {
+    if (!isAdmin) return;
+    setCreatingLink(true);
+    try {
+      const res = await fetch('/api/public-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: 'Uplift financial address',
+          expiryMode: 'none',
+          scopes: ['uplift']
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not create link.');
+      const origin = window.location.origin;
+      const url = data.link?.token
+        ? `${origin}/access/${data.link.token}`
+        : data.link?.url || '';
+      setLinkUrl(url);
+      try {
+        await navigator.clipboard.writeText(url);
+        addToast('success', 'Public link created and copied.');
+      } catch {
+        addToast('success', 'Public link created.');
+      }
+    } catch (err: any) {
+      addToast('error', err?.message || 'Could not create link.');
+    } finally {
+      setCreatingLink(false);
+    }
+  };
+
+  const handleSaveFinancial = async (financial: UpliftFinancial) => {
+    if (!selected) return;
+    setSaving(true);
+    try {
+      if (navigator.onLine) {
+        const res = await fetch(
+          `/api/uplift/households/${encodeURIComponent(selected.household_id)}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(financial)
+          }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Save failed.');
+        const updated = data.data as UpliftHousehold;
+        await saveLocalUpliftHousehold({ ...updated, sync_status: 'synced' });
+        setSelected(updated);
+        setItems((prev) =>
+          prev.map((h) => (h.household_id === updated.household_id ? updated : h))
+        );
+        addToast('success', 'Financial address saved.');
+      } else {
+        const updated: UpliftHousehold = {
+          ...selected,
+          financial,
+          updated_at: new Date().toISOString(),
+          sync_status: 'pending'
+        };
+        await saveLocalUpliftHousehold(updated);
+        setSelected(updated);
+        setItems((prev) =>
+          prev.map((h) => (h.household_id === updated.household_id ? updated : h))
+        );
+        addToast('success', 'Saved offline — will sync when online.');
+      }
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const activeFilterCount = [
+    q,
+    firstName,
+    middleName,
+    lastName,
+    birthDate,
+    province,
+    municipality,
+    hasFinancial !== 'all' ? hasFinancial : ''
+  ].filter((v) => String(v || '').trim() !== '').length;
+
+  const clearFiltersAndSearch = async () => {
+    setQ('');
+    setFirstName('');
+    setMiddleName('');
+    setLastName('');
+    setBirthDate('');
+    setMunicipality('');
+    setProvince('');
+    setHasFinancial('all');
+    setLoading(true);
+    try {
+      const empty = {
+        q: '',
+        firstName: '',
+        middleName: '',
+        lastName: '',
+        birthDate: '',
+        municipality: '',
+        province: '',
+        hasFinancial: 'all' as const,
+        page: 1,
+        pageSize: UPLIFT_PAGE_SIZE
+      };
+      if (navigator.onLine) {
+        await loadMeta();
+        const qs = new URLSearchParams({ page: '1', pageSize: String(UPLIFT_PAGE_SIZE) });
+        const res = await fetch(`/api/uplift/households?${qs}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (data.success) {
+          setItems(data.items || []);
+          setTotal(data.total || 0);
+          setPage(1);
+          setTotalPages(data.totalPages || 1);
+        }
+      } else {
+        const data = await searchLocalUplift(empty);
+        setItems(data.items);
+        setTotal(data.total);
+        setPage(1);
+        setTotalPages(data.totalPages);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runSearchFromModal = async () => {
+    await search(1);
+    setSearchOpen(false);
+  };
+
+  // Encoder must set name first (for public / shared access)
+  if (role === 'public' && !encoderName) {
+    return (
+      <div>
+        <Notification toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+        <div className="glass-panel panel page-wrap" style={{ maxWidth: 480, margin: '2rem auto' }}>
+          <h1 className="page-title" style={{ fontSize: '1.25rem' }}>
+            Enter your name
+          </h1>
+          <p className="page-subtitle" style={{ marginBottom: '1rem' }}>
+            Encoders must identify themselves before updating financial addresses.
+          </p>
+          <div className="form-group">
+            <label className="form-label">Full name</label>
+            <input
+              className="form-input"
+              value={encoderDraft}
+              onChange={(e) => setEncoderDraft(e.target.value)}
+              placeholder="e.g. Juan Dela Cruz"
+            />
+          </div>
+          <button className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={saveEncoderName}>
+            Continue
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!householdsReady) {
+    return (
+      <div>
+        <Notification
+          toasts={toasts}
+          onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))}
+        />
+        <div className="glass-panel panel page-wrap" style={{ maxWidth: 520, margin: '2rem auto' }}>
+          <p style={{ color: 'var(--text-secondary)', textAlign: 'center' }}>
+            Download household data for your area to continue on Uplift.
+          </p>
+        </div>
+        <UpliftHouseholdPrepGate
+          open
+          onReady={() => {
+            setHouseholdsReady(true);
+            void loadMeta();
+            void search(1);
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="uplift-page">
+      <Notification
+        toasts={toasts}
+        onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))}
+      />
+
+      <div className="glass-panel page-header uplift-page-header">
+        <div>
+          <h1 className="page-title">
+            <Wallet size={22} style={{ marginRight: 8, verticalAlign: 'middle' }} />
+            Uplift Pay
+          </h1>
+          <p className="page-subtitle">
+            Search households, review imported details (read-only), and update financial addresses.
+            {!isOnline && ' · Working offline'}
+          </p>
+        </div>
+        <div className="toolbar uplift-toolbar" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+          {isAdmin && (
+            <>
+              <label className="btn btn-secondary" style={{ cursor: importing ? 'wait' : 'pointer' }}>
+                {importing ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
+                <span className="uplift-btn-label">Import Excel</span>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  disabled={importing}
+                  onChange={(e) => {
+                    handleImport(e.target.files?.[0] || null);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button className="btn btn-secondary" onClick={handleExportAdmin}>
+                <Download size={16} />
+                <span className="uplift-btn-label">Export</span>
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={handleGenerateLink}
+                disabled={creatingLink}
+              >
+                {creatingLink ? <Loader2 size={16} className="spin" /> : <Link2 size={16} />}
+                <span className="uplift-btn-label">Generate link</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {linkUrl && (
+        <div className="glass-panel panel uplift-link-banner">
+          <strong>Public encoder link:</strong>
+          <code>{linkUrl}</code>
+          <button
+            className="btn btn-secondary"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(linkUrl);
+                addToast('success', 'Copied.');
+              } catch {
+                addToast('error', 'Could not copy.');
+              }
+            }}
+          >
+            Copy
+          </button>
+        </div>
+      )}
+
+      {(isAdmin || role === 'public') && (
+        <div className="glass-panel panel" style={{ marginBottom: '1rem' }}>
+          <div className="form-grid">
+            <div className="form-group" style={{ gridColumn: 'span 8' }}>
+              <label className="form-label">Encoder name</label>
+              <input
+                className="form-input"
+                value={encoderDraft}
+                onChange={(e) => setEncoderDraft(e.target.value)}
+                placeholder="Your full name"
+              />
+            </div>
+            <div className="form-group" style={{ gridColumn: 'span 4', display: 'flex', alignItems: 'flex-end' }}>
+              <button className="btn btn-secondary" onClick={saveEncoderName} style={{ width: '100%' }}>
+                Save name
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="glass-panel panel">
+        <div className="uplift-list-toolbar">
+          <div className="uplift-result-meta" style={{ marginBottom: 0 }}>
+            {loading ? 'Searching…' : `${total.toLocaleString()} household${total === 1 ? '' : 's'}`}
+            {totalPages > 1 && ` · Page ${page} of ${totalPages}`}
+            {activeFilterCount > 0 && ` · ${activeFilterCount} filter${activeFilterCount === 1 ? '' : 's'}`}
+          </div>
+          <div className="uplift-list-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search size={16} />
+              Quick search
+              {activeFilterCount > 0 ? (
+                <span className="uplift-filter-badge">{activeFilterCount}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              title="Re-download households for a different province/city"
+              disabled={!isOnline}
+              onClick={() => {
+                clearUpliftHouseholdsReady();
+                setHouseholdsReady(false);
+              }}
+            >
+              <MapPin size={16} />
+              <span className="uplift-btn-label">Area</span>
+            </button>
+          </div>
+        </div>
+
+        {activeFilterCount > 0 ? (
+          <div className="uplift-active-filters">
+            {q ? <span className="uplift-chip">Search: {q}</span> : null}
+            {firstName ? <span className="uplift-chip">FN: {firstName}</span> : null}
+            {middleName ? <span className="uplift-chip">MN: {middleName}</span> : null}
+            {lastName ? <span className="uplift-chip">LN: {lastName}</span> : null}
+            {birthDate ? <span className="uplift-chip">DOB: {birthDate}</span> : null}
+            {province ? <span className="uplift-chip">{province}</span> : null}
+            {municipality ? <span className="uplift-chip">{municipality}</span> : null}
+            {hasFinancial !== 'all' ? (
+              <span className="uplift-chip">
+                {hasFinancial === 'yes' ? 'Has FSP' : 'No FSP'}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="uplift-chip-clear"
+              onClick={() => void clearFiltersAndSearch()}
+            >
+              Clear all
+            </button>
+          </div>
+        ) : null}
+
+        <div className="table-responsive uplift-table-desktop">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>HHID</th>
+                <th>Name</th>
+                <th>Birth date</th>
+                <th>Barangay</th>
+                <th>Municipality</th>
+                <th>Status</th>
+                <th>Financial</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {!loading && items.length === 0 && (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                    No households found. {isAdmin ? 'Import an Excel file to get started.' : ''}
+                  </td>
+                </tr>
+              )}
+              {items.map((h) => (
+                <tr key={h.household_id}>
+                  <td>
+                    <code>{h.household_id}</code>
+                  </td>
+                  <td>
+                    {[h.last_name, h.first_name, h.middle_name, h.suffix].filter(Boolean).join(', ')}
+                  </td>
+                  <td>{h.birth_date}</td>
+                  <td>{h.barangay}</td>
+                  <td>{h.city_municipality}</td>
+                  <td>{h.status || '—'}</td>
+                  <td>
+                    {h.financial?.provider ? (
+                      <span className="badge-online">{h.financial.provider}</span>
+                    ) : (
+                      <span style={{ color: 'var(--text-secondary)' }}>—</span>
+                    )}
+                  </td>
+                  <td>
+                    <button className="btn btn-secondary btn-icon" onClick={() => openHousehold(h)}>
+                      Open
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="uplift-card-list">
+          {!loading && items.length === 0 && (
+            <p className="uplift-empty">
+              No households found. {isAdmin ? 'Import an Excel file to get started.' : ''}
+            </p>
+          )}
+          {items.map((h) => (
+            <button
+              key={h.household_id}
+              type="button"
+              className="uplift-hh-card"
+              onClick={() => openHousehold(h)}
+            >
+              <div className="uplift-hh-card-top">
+                <strong>
+                  {[h.last_name, h.first_name, h.middle_name, h.suffix].filter(Boolean).join(', ')}
+                </strong>
+                {h.financial?.provider ? (
+                  <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
+                ) : (
+                  <span className="uplift-hh-pending">No FSP</span>
+                )}
+              </div>
+              <div className="uplift-hh-card-meta">
+                <span>{h.birth_date || '—'}</span>
+                <span>{h.barangay || '—'}</span>
+                <span>{h.city_municipality || '—'}</span>
+              </div>
+              <code className="uplift-hh-id">{h.household_id}</code>
+            </button>
+          ))}
+        </div>
+
+        {totalPages > 1 && (
+          <div className="uplift-pagination">
+            <button
+              className="btn btn-secondary"
+              disabled={page <= 1 || loading}
+              onClick={() => search(page - 1)}
+            >
+              <ChevronLeft size={16} />
+              Prev
+            </button>
+            <span>
+              Page {page} / {totalPages}
+            </span>
+            <button
+              className="btn btn-secondary"
+              disabled={page >= totalPages || loading}
+              onClick={() => search(page + 1)}
+            >
+              Next
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {searchOpen && (
+        <div
+          className="modal-backdrop uplift-modal-backdrop uplift-search-backdrop"
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="uplift-detail-modal uplift-search-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick search"
+          >
+            <div className="uplift-detail-header">
+              <div>
+                <h2>Quick search</h2>
+                <p>Find households by name, birth date, or area</p>
+              </div>
+              <button
+                className="btn btn-icon uplift-modal-close"
+                onClick={() => setSearchOpen(false)}
+                aria-label="Close search"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="form-grid uplift-search-grid">
+              <div className="form-group" style={{ gridColumn: 'span 12' }}>
+                <label className="form-label">Quick search</label>
+                <input
+                  className="form-input uplift-touch-input"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Name, HHID, or birth date"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void runSearchFromModal();
+                  }}
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 4' }}>
+                <label className="form-label">First name</label>
+                <input
+                  className="form-input uplift-touch-input"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 4' }}>
+                <label className="form-label">Middle name</label>
+                <input
+                  className="form-input uplift-touch-input"
+                  value={middleName}
+                  onChange={(e) => setMiddleName(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 4' }}>
+                <label className="form-label">Last name</label>
+                <input
+                  className="form-input uplift-touch-input"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 6' }}>
+                <label className="form-label">Birth date</label>
+                <input
+                  type="date"
+                  className="form-input uplift-touch-input"
+                  value={birthDate}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 6' }}>
+                <label className="form-label">Financial address</label>
+                <select
+                  className="form-select uplift-touch-input"
+                  value={hasFinancial}
+                  onChange={(e) => setHasFinancial(e.target.value as 'all' | 'yes' | 'no')}
+                >
+                  <option value="all">All</option>
+                  <option value="yes">Updated</option>
+                  <option value="no">Not yet</option>
+                </select>
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 6' }}>
+                <label className="form-label">Province</label>
+                <select
+                  className="form-select uplift-touch-input"
+                  value={province}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setProvince(next);
+                    setMunicipality('');
+                    void loadMeta(next);
+                  }}
+                >
+                  <option value="">All</option>
+                  {provinces.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 6' }}>
+                <label className="form-label">Municipality</label>
+                <select
+                  className="form-select uplift-touch-input"
+                  value={municipality}
+                  onChange={(e) => setMunicipality(e.target.value)}
+                >
+                  <option value="">All</option>
+                  {municipalities.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="uplift-form-footer uplift-form-footer-sticky">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={async () => {
+                  await clearFiltersAndSearch();
+                  setSearchOpen(false);
+                }}
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={loading}
+                onClick={() => void runSearchFromModal()}
+              >
+                <Search size={16} />
+                {loading ? 'Searching…' : 'Search'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selected && (
+        <div
+          className={`modal-backdrop uplift-modal-backdrop ${editing ? 'is-editing' : ''}`}
+          onClick={() => !saving && setSelected(null)}
+        >
+          <div
+            className={`uplift-detail-modal ${editing ? 'is-editing' : ''}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="uplift-detail-header">
+              <div>
+                <h2>
+                  {[selected.first_name, selected.middle_name, selected.last_name, selected.suffix]
+                    .filter(Boolean)
+                    .join(' ')}
+                </h2>
+                <p>
+                  <code>{selected.household_id}</code>
+                </p>
+              </div>
+              <button
+                className="btn btn-icon uplift-modal-close"
+                onClick={() => !saving && setSelected(null)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {!editing ? (
+              <>
+                <h3 className="uplift-section-title">Household information</h3>
+                <p className="uplift-section-sub">Read-only · imported from UpliftPay sheet</p>
+                <div className="detail-grid">
+                  {UPLIFT_DISPLAY_FIELDS.map(({ key, label }) => (
+                    <div key={key} className="detail-item">
+                      <span className="detail-label">{label}</span>
+                      <span className="detail-value">{String(selected[key] || '—')}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <h3 className="uplift-section-title" style={{ marginTop: '1.25rem' }}>
+                  Financial address
+                </h3>
+                {selected.financial?.provider ? (
+                  <div className="detail-grid">
+                    <div className="detail-item">
+                      <span className="detail-label">Provider</span>
+                      <span className="detail-value">{selected.financial.provider}</span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="detail-label">Account number</span>
+                      <span className="detail-value">{selected.financial.account_number}</span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="detail-label">Account name</span>
+                      <span className="detail-value">{selected.financial.account_name}</span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="detail-label">Updated by</span>
+                      <span className="detail-value">{selected.financial.updated_by || '—'}</span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="detail-label">Updated at</span>
+                      <span className="detail-value">
+                        {selected.financial.updated_at
+                          ? new Date(selected.financial.updated_at).toLocaleString()
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p style={{ color: 'var(--text-secondary)' }}>No financial address yet.</p>
+                )}
+
+                <div className="uplift-form-footer uplift-form-footer-sticky">
+                  <button className="btn btn-secondary" onClick={() => handleExportOne(selected)}>
+                    <Download size={16} />
+                    <span className="uplift-btn-label">Export</span>
+                  </button>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => {
+                      if (!encoderName) {
+                        addToast('error', 'Save your encoder name first.');
+                        return;
+                      }
+                      setEditing(true);
+                    }}
+                  >
+                    Update financial address
+                  </button>
+                </div>
+              </>
+            ) : (
+              <FinancialAddressForm
+                household={selected}
+                encoderName={encoderName}
+                saving={saving}
+                onCancel={() => setEditing(false)}
+                onSubmit={handleSaveFinancial}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

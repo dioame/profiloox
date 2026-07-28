@@ -183,7 +183,7 @@ export default function SearchableSelect({
               listStyle: 'none',
               margin: 0,
               padding: '0.25rem 0',
-              maxHeight: '200px',
+              maxHeight: 'min(280px, 45vh)',
               overflowY: 'auto'
             }}
           >

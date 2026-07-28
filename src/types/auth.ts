@@ -1,8 +1,8 @@
 export type AccessRole = 'admin' | 'public' | 'anonymous';
 
-export type PublicScope = 'dashboard' | 'survey' | 'records';
+export type PublicScope = 'dashboard' | 'survey' | 'records' | 'uplift';
 
-export const PUBLIC_SCOPES: PublicScope[] = ['dashboard', 'survey', 'records'];
+export const PUBLIC_SCOPES: PublicScope[] = ['dashboard', 'survey', 'records', 'uplift'];
 
 export const ADMIN_COOKIE = 'px_admin';
 export const PUBLIC_COOKIE = 'px_public';

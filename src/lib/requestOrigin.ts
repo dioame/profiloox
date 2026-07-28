@@ -68,14 +68,13 @@ export function getRequestOrigin(request: NextRequest): string {
 }
 
 /**
- * Redirect with a relative Location header.
- * Browsers resolve it against the public URL they requested (e.g. http://172.x.x.x),
- * so reverse-proxy localhost origins never leak into the address bar.
+ * Redirect for middleware / route handlers.
+ * Must be an absolute URL — Next.js middleware adapter parses Location with NextURL
+ * and throws "Invalid URL" for relative paths like `/login`.
+ * Uses getRequestOrigin so reverse-proxy / LAN hosts stay correct.
  */
-export function redirectToPath(path: string): NextResponse {
+export function redirectToPath(path: string, request: NextRequest): NextResponse {
   const location = path.startsWith('/') ? path : `/${path}`;
-  return new NextResponse(null, {
-    status: 307,
-    headers: { Location: location }
-  });
+  const origin = getRequestOrigin(request);
+  return NextResponse.redirect(new URL(location, origin));
 }

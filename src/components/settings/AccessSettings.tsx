@@ -157,7 +157,7 @@ export default function AccessSettingsPanel({ addToast }: AccessSettingsPanelPro
             Public access links
           </h2>
           <p className="page-subtitle">
-            Generate shareable links for dashboard, survey, and records only. Links can stay open
+            Generate shareable links for dashboard, survey, records, and uplift. Links can stay open
             until you expire them, or auto-expire after a set time.
           </p>
         </div>
