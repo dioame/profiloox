@@ -101,6 +101,16 @@ export default function FinancialAddressForm({
   return (
     <form className="uplift-financial-form" onSubmit={handleSubmit}>
       <div className="uplift-financial-body">
+        <div className="form-group">
+          <label className="form-label">PCN</label>
+          <input
+            className="form-input uplift-touch-input"
+            value={household.household_id}
+            readOnly
+            tabIndex={-1}
+          />
+        </div>
+
         <h3 className="uplift-section-title">Add a New Financial Address</h3>
         <p className="uplift-section-sub">Banks and E-Wallets</p>
 

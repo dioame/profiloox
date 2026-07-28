@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { DownloadCloud, Loader2, MapPin, AlertTriangle } from 'lucide-react';
+import { DownloadCloud, Loader2, MapPin, AlertTriangle, X } from 'lucide-react';
 import {
   downloadUpliftAreaPack,
   getStoredUpliftArea,
@@ -14,6 +14,9 @@ import {
 type Props = {
   open: boolean;
   onReady: () => void;
+  /** When true, show a close button (e.g. Change Area). First-time download stays blocking. */
+  dismissible?: boolean;
+  onClose?: () => void;
 };
 
 type AreaMeta = {
@@ -25,7 +28,12 @@ type AreaMeta = {
 /**
  * Separate from app offline pack — downloads household master data only on /uplift.
  */
-export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
+export default function UpliftHouseholdPrepGate({
+  open,
+  onReady,
+  dismissible = false,
+  onClose
+}: Props) {
   const [meta, setMeta] = useState<AreaMeta | null>(null);
   const [province, setProvince] = useState('');
   const [municipality, setMunicipality] = useState('');
@@ -76,7 +84,8 @@ export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
   useEffect(() => {
     if (!open) return;
 
-    if (isUpliftHouseholdsReady()) {
+    // First-time gate: already ready → continue. Area picker: always show UI.
+    if (!dismissible && isUpliftHouseholdsReady()) {
       onReady();
       return;
     }
@@ -86,6 +95,8 @@ export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
     setMunicipality(stored.municipality);
     setLoadingMeta(true);
     setError('');
+    setProgress(null);
+    setRunning(false);
 
     (async () => {
       try {
@@ -94,13 +105,14 @@ export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
           credentials: 'same-origin'
         });
         if (!res.ok) {
-          // No server data yet (or no access) — allow page through
-          onReady();
+          if (!dismissible) onReady();
+          else setError('Could not load areas. Stay online and try again.');
           return;
         }
         const data = await res.json();
         if (!data.success || Number(data.total || 0) === 0) {
-          onReady();
+          if (!dismissible) onReady();
+          else setError('No households imported yet.');
           return;
         }
         setMeta({
@@ -112,13 +124,14 @@ export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
         if (stored.province) await loadCities(stored.province);
         await estimateArea(stored.province, stored.municipality);
       } catch {
-        onReady();
+        if (!dismissible) onReady();
+        else setError('Could not load areas. Stay online and try again.');
       } finally {
         setLoadingMeta(false);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, dismissible]);
 
   useEffect(() => {
     if (!open || loadingMeta || !meta) return;
@@ -141,11 +154,36 @@ export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
     }
   };
 
+  const handleClose = () => {
+    if (running) return;
+    onClose?.();
+  };
+
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop offline-prep-backdrop" role="dialog" aria-modal="true">
-      <div className="glass-panel offline-prep-card">
+    <div
+      className="modal-backdrop offline-prep-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onClick={dismissible && !running ? handleClose : undefined}
+    >
+      <div
+        className="glass-panel offline-prep-card uplift-area-card"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {dismissible ? (
+          <button
+            type="button"
+            className="btn btn-icon uplift-area-close"
+            onClick={handleClose}
+            disabled={running}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        ) : null}
+
         <div className="offline-prep-icon">
           {error ? (
             <AlertTriangle size={28} style={{ color: 'var(--accent-rose)' }} />
@@ -237,8 +275,29 @@ export default function UpliftHouseholdPrepGate({ open, onReady }: Props) {
               {running ? <Loader2 size={14} className="animate-spin" /> : <DownloadCloud size={14} />}
               <span>{running ? 'Downloading…' : 'Download households'}</span>
             </button>
+
+            {dismissible ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ width: '100%' }}
+                disabled={running}
+                onClick={handleClose}
+              >
+                Close
+              </button>
+            ) : null}
           </div>
-        ) : null}
+        ) : (
+          <div className="offline-prep-area">
+            {error ? <p className="uplift-field-error">{error}</p> : null}
+            {dismissible ? (
+              <button type="button" className="btn btn-secondary" style={{ width: '100%' }} onClick={handleClose}>
+                Close
+              </button>
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   );

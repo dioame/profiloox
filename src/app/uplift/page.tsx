@@ -26,7 +26,6 @@ import {
   searchLocalUplift
 } from '@/db/indexedDB';
 import {
-  clearUpliftHouseholdsReady,
   getStoredEncoderName,
   isUpliftHouseholdsReady,
   setStoredEncoderName
@@ -55,6 +54,7 @@ export default function UpliftPage() {
   const [municipalities, setMunicipalities] = useState<string[]>([]);
   const [provinces, setProvinces] = useState<string[]>([]);
   const [householdsReady, setHouseholdsReady] = useState(false);
+  const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [stats, setStats] = useState({ total: 0, pending: 0, synced: 0, updated: 0 });
@@ -293,7 +293,7 @@ export default function UpliftPage() {
     }
   };
 
-  const openHousehold = async (h: UpliftHousehold) => {
+  const openHousehold = async (h: UpliftHousehold, opts?: { edit?: boolean }) => {
     let full = h;
     if (navigator.onLine) {
       try {
@@ -311,7 +311,15 @@ export default function UpliftPage() {
       if (local) full = local;
     }
     setSelected(full);
-    setEditing(false);
+    setEditing(Boolean(opts?.edit));
+  };
+
+  const openFinancialUpdate = async (h: UpliftHousehold) => {
+    if (!encoderName && !isAdmin) {
+      addToast('error', 'Encoder name is required.');
+      return;
+    }
+    await openHousehold(h, { edit: true });
   };
 
   const saveEncoderName = () => {
@@ -742,10 +750,7 @@ export default function UpliftPage() {
               className="btn btn-secondary"
               title="Re-download households for a different province/city"
               disabled={!isOnline}
-              onClick={() => {
-                clearUpliftHouseholdsReady();
-                setHouseholdsReady(false);
-              }}
+              onClick={() => setAreaPickerOpen(true)}
             >
               <MapPin size={16} />
               <span className="uplift-btn-label">Area</span>
@@ -790,7 +795,7 @@ export default function UpliftPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>HHID</th>
+                <th>PCN</th>
                 <th>Name</th>
                 <th>Birth date</th>
                 <th>Barangay</th>
@@ -828,9 +833,24 @@ export default function UpliftPage() {
                     )}
                   </td>
                   <td>
-                    <button className="btn btn-secondary btn-icon" onClick={() => openHousehold(h)}>
-                      Open
-                    </button>
+                    <div className="uplift-row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => void openHousehold(h)}
+                      >
+                        Open
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        title="Update financial address"
+                        onClick={() => void openFinancialUpdate(h)}
+                      >
+                        <Wallet size={16} />
+                        Update
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -845,31 +865,49 @@ export default function UpliftPage() {
             </p>
           )}
           {items.map((h) => (
-            <button
-              key={h.household_id}
-              type="button"
-              className="uplift-hh-card"
-              onClick={() => openHousehold(h)}
-            >
-              <div className="uplift-hh-card-top">
-                <strong>
-                  {[h.last_name, h.first_name, h.middle_name, h.suffix].filter(Boolean).join(', ')}
-                </strong>
-                {h.sync_status === 'pending' || h.sync_status === 'error' ? (
-                  <span className="uplift-sync-tag pending">Pending</span>
-                ) : h.financial?.provider ? (
-                  <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
-                ) : (
-                  <span className="uplift-hh-pending">No FSP</span>
-                )}
+            <div key={h.household_id} className="uplift-hh-card">
+              <button
+                type="button"
+                className="uplift-hh-card-main"
+                onClick={() => void openHousehold(h)}
+              >
+                <div className="uplift-hh-card-top">
+                  <strong>
+                    {[h.last_name, h.first_name, h.middle_name, h.suffix].filter(Boolean).join(', ')}
+                  </strong>
+                  {h.sync_status === 'pending' || h.sync_status === 'error' ? (
+                    <span className="uplift-sync-tag pending">Pending</span>
+                  ) : h.financial?.provider ? (
+                    <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
+                  ) : (
+                    <span className="uplift-hh-pending">No FSP</span>
+                  )}
+                </div>
+                <div className="uplift-hh-card-meta">
+                  <span>{h.birth_date || '—'}</span>
+                  <span>{h.barangay || '—'}</span>
+                  <span>{h.city_municipality || '—'}</span>
+                </div>
+                <code className="uplift-hh-id">PCN: {h.household_id}</code>
+              </button>
+              <div className="uplift-hh-card-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => void openHousehold(h)}
+                >
+                  Open
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void openFinancialUpdate(h)}
+                >
+                  <Wallet size={16} />
+                  Update
+                </button>
               </div>
-              <div className="uplift-hh-card-meta">
-                <span>{h.birth_date || '—'}</span>
-                <span>{h.barangay || '—'}</span>
-                <span>{h.city_municipality || '—'}</span>
-              </div>
-              <code className="uplift-hh-id">{h.household_id}</code>
-            </button>
+            </div>
           ))}
         </div>
 
@@ -1075,7 +1113,7 @@ export default function UpliftPage() {
                     .join(' ')}
                 </h2>
                 <p>
-                  <code>{selected.household_id}</code>
+                  <code>PCN: {selected.household_id}</code>
                 </p>
               </div>
               <button
@@ -1165,6 +1203,18 @@ export default function UpliftPage() {
           </div>
         </div>
       )}
+
+      <UpliftHouseholdPrepGate
+        open={areaPickerOpen}
+        dismissible
+        onClose={() => setAreaPickerOpen(false)}
+        onReady={() => {
+          setAreaPickerOpen(false);
+          setHouseholdsReady(true);
+          void loadMeta();
+          void search(1);
+        }}
+      />
     </div>
   );
 }

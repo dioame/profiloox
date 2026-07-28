@@ -27,7 +27,7 @@ export const UPLIFT_MAX_CARD_BYTES = 3 * 1024 * 1024;
 
 /** Read-only fields shown on the household detail panel. */
 export const UPLIFT_DISPLAY_FIELDS: Array<{ key: keyof import('@/types/uplift').UpliftHouseholdBase; label: string }> = [
-  { key: 'household_id', label: 'Household ID (HHID)' },
+  { key: 'household_id', label: 'PCN' },
   { key: 'last_name', label: 'Last Name' },
   { key: 'first_name', label: 'First Name' },
   { key: 'middle_name', label: 'Middle Name' },

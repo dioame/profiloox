@@ -2232,6 +2232,16 @@ h1, h2, h3, h4, h5, h6 {
   text-align: center;
 }
 
+.uplift-area-card {
+  position: relative;
+}
+
+.uplift-area-close {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+}
+
 /* —— Uplift Pay —— */
 .uplift-page {
   padding-bottom: 1rem;
@@ -2462,7 +2472,7 @@ h1, h2, h3, h4, h5, h6 {
 .uplift-hh-card {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.55rem;
   width: 100%;
   text-align: left;
   padding: 0.85rem 0.9rem;
@@ -2470,17 +2480,39 @@ h1, h2, h3, h4, h5, h6 {
   border: 1px solid var(--border-subtle);
   background: var(--bg-app);
   color: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .uplift-hh-card + .uplift-hh-card {
   margin-top: 0.55rem;
 }
 
-.uplift-hh-card:active {
-  border-color: var(--accent-blue);
-  background: var(--bg-card-hover, var(--bg-app));
+.uplift-hh-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.uplift-hh-card-actions,
+.uplift-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.uplift-hh-card-actions .btn,
+.uplift-row-actions .btn {
+  flex: 1 1 auto;
+  min-height: 2.4rem;
+  justify-content: center;
 }
 
 .uplift-hh-card-top {
