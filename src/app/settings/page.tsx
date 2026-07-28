@@ -265,12 +265,35 @@ export default function SettingsPage() {
     addToast('success', notes[0]);
   };
 
-  const handleSaveTemplate = () => {
+  const handleSaveTemplate = async () => {
     if (!draft) return;
     const stamped = saveTemplate(draft);
     setDraft(stamped);
     setSavedSnapshot(JSON.stringify(stamped.fields));
-    addToast('success', 'Form template saved. New surveys will use these questions — no table update needed.');
+    try {
+      const res = await fetch('/api/template/active', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(stamped)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        addToast(
+          'info',
+          'Template saved on this device. Cloud copy for shared links could not be updated.'
+        );
+        return;
+      }
+      addToast(
+        'success',
+        'Form template saved. Shared-link devices will download these questions for offline use.'
+      );
+    } catch {
+      addToast(
+        'info',
+        'Template saved on this device. Cloud copy for shared links could not be updated.'
+      );
+    }
   };
 
   const handleDiscardChanges = () => {

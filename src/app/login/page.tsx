@@ -52,6 +52,8 @@ function LoginForm() {
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Sign-in failed.');
       }
+      // Force offline pack download on this device after admin login
+      sessionStorage.setItem('profiloox-force-offline-prep', '1');
       const target = nextPath.startsWith('/') ? nextPath : '/dashboard';
       window.location.assign(target);
     } catch (err: any) {

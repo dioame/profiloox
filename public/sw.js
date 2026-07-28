@@ -1,6 +1,6 @@
-const CACHE_NAME = 'profiloox-survey-v5';
+const CACHE_NAME = 'profiloox-survey-v6';
 
-// Minimal offline shell only — never cache hashed /_next files or app HTML.
+// Minimal install shell — full offline pack is filled by OfflinePrepGate.
 const ASSETS_TO_CACHE = ['/', '/manifest.json', '/profiloo.png'];
 
 function isNextBuildAsset(pathname) {
@@ -47,33 +47,47 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (isApiRequest(url.pathname)) return;
 
-  // Always network for Next.js build files. Stale HTML + missing chunks
-  // causes ChunkLoadError after every redeploy.
+  // Next.js build files: network first, fall back to offline pack cache
   if (isNextBuildAsset(url.pathname)) {
     event.respondWith(
-      fetch(request).catch(() =>
-        new Response('App update required. Please refresh.', {
-          status: 503,
-          statusText: 'Service Unavailable',
-          headers: { 'Content-Type': 'text/plain' }
-        })
-      )
+      fetch(request)
+        .then((networkResponse) => networkResponse)
+        .catch(() =>
+          caches.match(request).then(
+            (cached) =>
+              cached ||
+              new Response('App update required. Please go online and refresh.', {
+                status: 503,
+                statusText: 'Service Unavailable',
+                headers: { 'Content-Type': 'text/plain' }
+              })
+          )
+        )
     );
     return;
   }
 
-  // HTML: network-only while online. Do not cache /settings etc. — cached HTML
-  // points at old chunk hashes after deploy.
+  // HTML: network first, then cached page from offline pack
   if (isNavigationRequest(request)) {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => networkResponse)
-        .catch(() => caches.match('/').then((cached) => cached || caches.match(request)))
+        .catch(() =>
+          caches
+            .match(request)
+            .then(
+              (cached) =>
+                cached ||
+                caches.match('/survey') ||
+                caches.match('/dashboard') ||
+                caches.match('/')
+            )
+        )
     );
     return;
   }
 
-  // Icons / manifest: cache-first
+  // Icons / manifest / other static: cache-first
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)

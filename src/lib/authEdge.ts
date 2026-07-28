@@ -17,6 +17,9 @@ export function publicPathAllowed(pathname: string, scopes: PublicScope[]): bool
   if (pathname.startsWith('/api/records') || pathname.startsWith('/api/sync')) {
     return scopes.includes('records') || scopes.includes('survey') || scopes.includes('dashboard');
   }
+  if (pathname.startsWith('/api/template/active')) {
+    return scopes.includes('survey') || scopes.includes('dashboard') || scopes.includes('records');
+  }
   if (pathname.startsWith('/api/template')) {
     return scopes.includes('survey');
   }

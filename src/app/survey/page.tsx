@@ -24,6 +24,7 @@ import {
   saveSurveyRecord,
   validateRequiredFields
 } from '@/lib/surveyForm';
+import { getStoredEncoderName } from '@/lib/offlinePrep';
 
 const SECTION_ICONS = [Shield, User, CreditCard, Notebook];
 
@@ -38,7 +39,12 @@ export default function SurveyPage() {
   useEffect(() => {
     const activeTemplate = loadTemplate();
     setTemplate(activeTemplate);
-    setFormData(buildBlankForm(activeTemplate));
+    const blank = buildBlankForm(activeTemplate);
+    const encoderName = getStoredEncoderName();
+    if (encoderName && 'encoder_name' in blank) {
+      blank.encoder_name = encoderName;
+    }
+    setFormData(blank);
 
     setIsOnline(navigator.onLine);
     const handleOnline = () => setIsOnline(true);
@@ -86,7 +92,7 @@ export default function SurveyPage() {
         );
       }
 
-      const encoderName = formData.encoder_name;
+      const encoderName = formData.encoder_name || getStoredEncoderName();
       const fresh = buildBlankForm(template);
       if (encoderName && 'encoder_name' in fresh) fresh.encoder_name = encoderName;
       setFormData(fresh);
