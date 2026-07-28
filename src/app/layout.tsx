@@ -3,9 +3,9 @@ import AppShell from '@/components/AppShell';
 import type { Metadata, Viewport } from 'next';
 
 export const metadata: Metadata = {
-  title: 'profiloox — Offline & Online Beneficiary Profiling',
+  title: 'RICTMS Profilox — DSWD Caraga',
   description:
-    'profiloox collects flexible beneficiary profiles offline or online. Entries stay on the device and sync to the cloud server when you reconnect.',
+    'RICTMS Profilox by DSWD Caraga collects flexible beneficiary profiles offline or online. Entries stay on the device and sync to the cloud server when you reconnect.',
   manifest: '/manifest.json',
   icons: {
     icon: '/profiloo.png',

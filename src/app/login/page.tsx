@@ -108,12 +108,15 @@ export default function LoginPage() {
       <div className="login-card glass-panel">
         <div className="login-brand">
           <Image src="/profiloo.png" alt="profiloox" width={160} height={90} priority />
+          <p className="login-org">RICTMS Profilox — DSWD Caraga</p>
         </div>
         <h1>
           <Lock size={18} />
           Admin sign-in
         </h1>
-        <p>Sign in to access the dashboard, survey, and records.</p>
+        <p>
+          Sign in to access the RICTMS Profilox dashboard, survey, and records for DSWD Caraga.
+        </p>
         <Suspense fallback={<p style={{ color: 'var(--text-muted)' }}>Loading…</p>}>
           <LoginForm />
         </Suspense>

@@ -89,13 +89,14 @@ export default function LandingPage() {
               priority
               className="landing-logo"
             />
+            <p className="landing-org">RICTMS Profilox — DSWD Caraga</p>
           </div>
           <h1 className="landing-headline">
             Beneficiary profiling that works offline and online
           </h1>
           <p className="landing-lede">
-            profiloox helps field teams collect flexible survey data without waiting on connectivity —
-            then syncs cleanly when you are back online.
+            RICTMS Profilox by DSWD Caraga helps field teams collect flexible survey data without
+            waiting on connectivity — then syncs cleanly when you are back online.
           </p>
           <div className="landing-cta-row">
             <Link href="/login" className="btn btn-primary landing-cta-primary">
@@ -215,6 +216,7 @@ export default function LandingPage() {
       <footer className="landing-footer">
         <div className="landing-section-inner landing-footer-inner">
           <Image src="/profiloo.png" alt="profiloox" width={120} height={68} className="landing-footer-logo" />
+          <p>RICTMS Profilox — DSWD Caraga</p>
           <p>profiloox — offline &amp; online beneficiary profiling</p>
         </div>
       </footer>

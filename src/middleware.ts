@@ -5,12 +5,16 @@ import {
   publicPathAllowed,
   resolveSession
 } from '@/lib/authEdge';
+import { redirectToPath } from '@/lib/requestOrigin';
 
 // Force Next.js to inline these into the Edge middleware bundle.
 // Without this, cookie signing can differ between login (Node) and refresh (Edge).
 void process.env.SESSION_SECRET;
 void process.env.ADMIN_PASSWORD;
 void process.env.ADMIN_USERNAME;
+void process.env.APP_URL;
+void process.env.NEXT_PUBLIC_APP_URL;
+void process.env.COOKIE_SECURE;
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -22,7 +26,7 @@ export async function middleware(request: NextRequest) {
       const next = request.nextUrl.searchParams.get('next');
       const target =
         next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
-      return NextResponse.redirect(new URL(target, request.url));
+      return redirectToPath(target);
     }
     return NextResponse.next();
   }
@@ -41,9 +45,7 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ success: false, error: 'Admin sign-in required.' }, { status: 401 });
     }
-    const login = new URL('/login', request.url);
-    login.searchParams.set('next', pathname);
-    return NextResponse.redirect(login);
+    return redirectToPath(`/login?next=${encodeURIComponent(pathname)}`);
   }
 
   if (session.kind === 'public' && publicPathAllowed(pathname, session.scopes)) {
@@ -57,9 +59,7 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  const login = new URL('/login', request.url);
-  login.searchParams.set('next', pathname);
-  return NextResponse.redirect(login);
+  return redirectToPath(`/login?next=${encodeURIComponent(pathname)}`);
 }
 
 export const config = {

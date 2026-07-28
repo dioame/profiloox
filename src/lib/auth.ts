@@ -149,11 +149,26 @@ export function publicPathAllowed(pathname: string, scopes: PublicScope[]): bool
   return false;
 }
 
+function cookieSecure(): boolean {
+  // Explicit override for HTTP-by-IP deploys (Secure cookies are dropped on http://)
+  const flag = (process.env.COOKIE_SECURE || '').trim().toLowerCase();
+  if (flag === 'true' || flag === '1') return true;
+  if (flag === 'false' || flag === '0') return false;
+
+  const appUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
+  if (appUrl.startsWith('https://')) return true;
+  if (appUrl.startsWith('http://')) return false;
+
+  // Default: only require Secure when NODE_ENV=production AND no APP_URL hint
+  // Prefer false for typical LAN/IP http deploys unless COOKIE_SECURE=true
+  return false;
+}
+
 export function cookieOptions(maxAgeSeconds: number) {
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
+    secure: cookieSecure(),
     path: '/',
     maxAge: maxAgeSeconds,
     // Absolute expiry helps browsers keep the cookie across hard refresh

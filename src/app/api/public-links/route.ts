@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminSessionToken } from '@/lib/auth';
+import { getRequestOrigin } from '@/lib/requestOrigin';
 import {
   createPublicLink,
   listPublicLinks,
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Admin sign-in required.' }, { status: 401 });
   }
 
-  const origin = request.nextUrl.origin;
+  const origin = getRequestOrigin(request);
   const links = listPublicLinks().map((link) => publicLinkView(link, origin));
   return NextResponse.json({ success: true, links });
 }
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: 'Public link created.',
-      link: publicLinkView(link, request.nextUrl.origin)
+      link: publicLinkView(link, getRequestOrigin(request))
     });
   } catch (error: any) {
     return NextResponse.json(

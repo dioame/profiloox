@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminSessionToken } from '@/lib/auth';
+import { getRequestOrigin } from '@/lib/requestOrigin';
 import {
   deletePublicLink,
   findPublicLinkById,
@@ -32,7 +33,7 @@ export async function PATCH(
     return NextResponse.json({
       success: true,
       message: 'Public link expired.',
-      link: publicLinkView(link, request.nextUrl.origin)
+      link: publicLinkView(link, getRequestOrigin(request))
     });
   }
 
