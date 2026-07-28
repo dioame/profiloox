@@ -2780,6 +2780,12 @@ h1, h2, h3, h4, h5, h6 {
   height: 1.15rem;
 }
 
+.uplift-remarks {
+  resize: vertical;
+  min-height: 4.5rem;
+  line-height: 1.45;
+}
+
 .uplift-form-footer {
   display: flex;
   justify-content: flex-end;

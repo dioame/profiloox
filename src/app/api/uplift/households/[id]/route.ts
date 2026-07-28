@@ -55,6 +55,8 @@ export async function PATCH(
     const provider = String(body?.provider || '').trim();
     const account_number = String(body?.account_number || '').trim();
     const account_name = String(body?.account_name || '').trim();
+    const is_representative = Boolean(body?.is_representative);
+    const remarks = String(body?.remarks || '').trim();
     const updated_by = String(body?.updated_by || '').trim();
     const certified = Boolean(body?.certified);
 
@@ -87,6 +89,8 @@ export async function PATCH(
       provider,
       account_number,
       account_name,
+      is_representative,
+      remarks,
       certified,
       updated_by,
       updated_at: new Date().toISOString(),

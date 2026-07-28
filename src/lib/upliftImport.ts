@@ -136,6 +136,8 @@ export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
       PCN: h.financial?.pcn || '',
       'Account Number': h.financial?.account_number || '',
       'Account Name': h.financial?.account_name || '',
+      Representative: h.financial?.is_representative ? 'Yes' : 'No',
+      Remarks: h.financial?.remarks || '',
       Certified: h.financial?.certified ? 'Yes' : 'No',
       'Financial Updated By': h.financial?.updated_by || '',
       'Financial Updated At': h.financial?.updated_at || ''

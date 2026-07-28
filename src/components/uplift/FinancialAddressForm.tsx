@@ -33,6 +33,8 @@ export default function FinancialAddressForm({
         .join(' ')
   );
   const [certified, setCertified] = useState(Boolean(existing?.certified));
+  const [isRepresentative, setIsRepresentative] = useState(Boolean(existing?.is_representative));
+  const [remarks, setRemarks] = useState(existing?.remarks || '');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -46,6 +48,8 @@ export default function FinancialAddressForm({
           .join(' ')
     );
     setCertified(Boolean(existing?.certified));
+    setIsRepresentative(Boolean(existing?.is_representative));
+    setRemarks(existing?.remarks || '');
     setError('');
   }, [
     household.household_id,
@@ -87,6 +91,8 @@ export default function FinancialAddressForm({
       provider,
       account_number: accountNumber.trim(),
       account_name: accountName.trim(),
+      is_representative: isRepresentative,
+      remarks: remarks.trim(),
       certified: true,
       updated_by: encoderName.trim(),
       updated_at: new Date().toISOString(),
@@ -159,6 +165,26 @@ export default function FinancialAddressForm({
             Ensure that your bank/wallet account name is registered under the same name in this
             household record.
           </span>
+        </div>
+
+        <label className="uplift-certify">
+          <input
+            type="checkbox"
+            checked={isRepresentative}
+            onChange={(e) => setIsRepresentative(e.target.checked)}
+          />
+          <span>Tick if representative</span>
+        </label>
+
+        <div className="form-group">
+          <label className="form-label">REMARKS</label>
+          <textarea
+            className="form-input uplift-touch-input uplift-remarks"
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+            placeholder="Optional notes"
+            rows={3}
+          />
         </div>
 
         <label className="uplift-certify">

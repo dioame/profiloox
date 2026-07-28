@@ -1196,6 +1196,16 @@ export default function UpliftPage() {
                       <span className="detail-value">{selected.financial.account_name}</span>
                     </div>
                     <div className="detail-item">
+                      <span className="detail-label">Representative</span>
+                      <span className="detail-value">
+                        {selected.financial.is_representative ? 'Yes' : 'No'}
+                      </span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="detail-label">Remarks</span>
+                      <span className="detail-value">{selected.financial.remarks || '—'}</span>
+                    </div>
+                    <div className="detail-item">
                       <span className="detail-label">Updated by</span>
                       <span className="detail-value">{selected.financial.updated_by || '—'}</span>
                     </div>

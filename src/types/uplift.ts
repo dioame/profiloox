@@ -26,6 +26,9 @@ export interface UpliftFinancial {
   provider: string;
   account_number: string;
   account_name: string;
+  /** True when a representative is encoding / claiming on behalf of the household. */
+  is_representative?: boolean;
+  remarks?: string;
   card_front?: string;
   card_back?: string;
   certified: boolean;
@@ -66,6 +69,8 @@ export const EMPTY_FINANCIAL: UpliftFinancial = {
   provider: '',
   account_number: '',
   account_name: '',
+  is_representative: false,
+  remarks: '',
   certified: false,
   updated_by: '',
   updated_at: ''
