@@ -8,8 +8,10 @@ import {
   Link2,
   Loader2,
   MapPin,
+  RefreshCw,
   Search,
   Upload,
+  UserRound,
   Wallet,
   X
 } from 'lucide-react';
@@ -18,6 +20,7 @@ import FinancialAddressForm from '@/components/uplift/FinancialAddressForm';
 import UpliftHouseholdPrepGate from '@/components/uplift/UpliftHouseholdPrepGate';
 import {
   getLocalUpliftHousehold,
+  getLocalUpliftStats,
   getPendingUpliftUpdates,
   saveLocalUpliftHousehold,
   searchLocalUplift
@@ -32,12 +35,13 @@ import { UPLIFT_DISPLAY_FIELDS, UPLIFT_PAGE_SIZE } from '@/constants/uplift';
 import type { UpliftFinancial, UpliftHousehold } from '@/types/uplift';
 
 type AuthRole = 'admin' | 'public' | 'anonymous';
+type SyncStatusFilter = 'all' | 'pending' | 'synced' | 'updated';
 
 export default function UpliftPage() {
   const [role, setRole] = useState<AuthRole>('anonymous');
   const [isOnline, setIsOnline] = useState(true);
   const [encoderName, setEncoderName] = useState('');
-  const [encoderDraft, setEncoderDraft] = useState('');
+  const [nameDraft, setNameDraft] = useState('');
 
   const [q, setQ] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -47,10 +51,13 @@ export default function UpliftPage() {
   const [municipality, setMunicipality] = useState('');
   const [province, setProvince] = useState('');
   const [hasFinancial, setHasFinancial] = useState<'all' | 'yes' | 'no'>('all');
+  const [syncStatus, setSyncStatus] = useState<SyncStatusFilter>('all');
   const [municipalities, setMunicipalities] = useState<string[]>([]);
   const [provinces, setProvinces] = useState<string[]>([]);
   const [householdsReady, setHouseholdsReady] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [stats, setStats] = useState({ total: 0, pending: 0, synced: 0, updated: 0 });
 
   useEffect(() => {
     setHouseholdsReady(isUpliftHouseholdsReady());
@@ -82,7 +89,7 @@ export default function UpliftPage() {
   useEffect(() => {
     const stored = getStoredEncoderName();
     setEncoderName(stored);
-    setEncoderDraft(stored);
+    setNameDraft(stored);
     setIsOnline(navigator.onLine);
 
     fetch('/api/auth/me')
@@ -102,6 +109,14 @@ export default function UpliftPage() {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
     };
+  }, []);
+
+  const refreshStats = useCallback(async () => {
+    try {
+      setStats(await getLocalUpliftStats());
+    } catch {
+      setStats({ total: 0, pending: 0, synced: 0, updated: 0 });
+    }
   }, []);
 
   const loadMeta = useCallback(async (prov?: string) => {
@@ -132,14 +147,18 @@ export default function UpliftPage() {
         municipality,
         province,
         hasFinancial,
+        syncStatus,
         page: pageNum,
         pageSize: UPLIFT_PAGE_SIZE
       };
 
+      const useLocalOnly = syncStatus !== 'all' || !navigator.onLine;
+
       try {
-        if (navigator.onLine) {
+        if (!useLocalOnly) {
           const qs = new URLSearchParams();
           Object.entries(params).forEach(([k, v]) => {
+            if (k === 'syncStatus') return;
             if (v != null && String(v).trim() !== '' && v !== 'all') qs.set(k, String(v));
           });
           qs.set('page', String(pageNum));
@@ -148,7 +167,25 @@ export default function UpliftPage() {
           const res = await fetch(`/api/uplift/households?${qs}`, { cache: 'no-store' });
           const data = await res.json();
           if (!res.ok || !data.success) throw new Error(data.error || 'Search failed.');
-          setItems(data.items || []);
+
+          const remote = (data.items || []) as UpliftHousehold[];
+          const merged = await Promise.all(
+            remote.map(async (h) => {
+              const local = await getLocalUpliftHousehold(h.household_id);
+              if (local?.sync_status === 'pending' || local?.sync_status === 'error') {
+                return {
+                  ...h,
+                  financial: local.financial || h.financial,
+                  sync_status: local.sync_status
+                };
+              }
+              return {
+                ...h,
+                sync_status: h.financial?.provider ? ('synced' as const) : h.sync_status
+              };
+            })
+          );
+          setItems(merged);
           setTotal(data.total || 0);
           setPage(data.page || pageNum);
           setTotalPages(data.totalPages || 1);
@@ -160,7 +197,6 @@ export default function UpliftPage() {
           setTotalPages(data.totalPages);
         }
       } catch (err: any) {
-        // Fall back to local IndexedDB
         try {
           const data = await searchLocalUplift(params);
           setItems(data.items);
@@ -177,20 +213,41 @@ export default function UpliftPage() {
         }
       } finally {
         setLoading(false);
+        void refreshStats();
       }
     },
-    [q, firstName, middleName, lastName, birthDate, municipality, province, hasFinancial]
+    [
+      q,
+      firstName,
+      middleName,
+      lastName,
+      birthDate,
+      municipality,
+      province,
+      hasFinancial,
+      syncStatus,
+      refreshStats
+    ]
   );
 
   useEffect(() => {
     loadMeta();
     search(1);
+    void refreshStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    // Re-run list when status chips change (skip first paint — handled above)
+    if (!householdsReady) return;
+    void search(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncStatus]);
+
   const syncPending = useCallback(async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine) return 0;
     const pending = await getPendingUpliftUpdates();
+    let ok = 0;
     for (const h of pending) {
       if (!h.financial) continue;
       try {
@@ -202,16 +259,39 @@ export default function UpliftPage() {
         const data = await res.json();
         if (res.ok && data.success && data.data) {
           await saveLocalUpliftHousehold({ ...data.data, sync_status: 'synced' });
+          ok += 1;
         }
       } catch {
         /* retry later */
       }
     }
-  }, []);
+    await refreshStats();
+    return ok;
+  }, [refreshStats]);
 
   useEffect(() => {
-    if (isOnline) syncPending();
+    if (isOnline) void syncPending();
   }, [isOnline, syncPending]);
+
+  const handleManualSync = async () => {
+    if (!isOnline) {
+      addToast('error', 'Connect to the internet to sync.');
+      return;
+    }
+    setSyncing(true);
+    try {
+      const n = await syncPending();
+      addToast(
+        'success',
+        n > 0 ? `Synced ${n} financial update${n === 1 ? '' : 's'}.` : 'Nothing pending to sync.'
+      );
+      await search(page);
+    } catch (err: any) {
+      addToast('error', err?.message || 'Sync failed.');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const openHousehold = async (h: UpliftHousehold) => {
     let full = h;
@@ -235,7 +315,7 @@ export default function UpliftPage() {
   };
 
   const saveEncoderName = () => {
-    const name = encoderDraft.trim();
+    const name = nameDraft.trim();
     if (!name) {
       addToast('error', 'Enter your full name.');
       return;
@@ -368,6 +448,7 @@ export default function UpliftPage() {
           prev.map((h) => (h.household_id === updated.household_id ? updated : h))
         );
         addToast('success', 'Financial address saved.');
+        void refreshStats();
       } else {
         const updated: UpliftHousehold = {
           ...selected,
@@ -381,6 +462,7 @@ export default function UpliftPage() {
           prev.map((h) => (h.household_id === updated.household_id ? updated : h))
         );
         addToast('success', 'Saved offline — will sync when online.');
+        void refreshStats();
       }
       setEditing(false);
     } finally {
@@ -396,7 +478,8 @@ export default function UpliftPage() {
     birthDate,
     province,
     municipality,
-    hasFinancial !== 'all' ? hasFinancial : ''
+    hasFinancial !== 'all' ? hasFinancial : '',
+    syncStatus !== 'all' ? syncStatus : ''
   ].filter((v) => String(v || '').trim() !== '').length;
 
   const clearFiltersAndSearch = async () => {
@@ -408,6 +491,7 @@ export default function UpliftPage() {
     setMunicipality('');
     setProvince('');
     setHasFinancial('all');
+    setSyncStatus('all');
     setLoading(true);
     try {
       const empty = {
@@ -419,6 +503,7 @@ export default function UpliftPage() {
         municipality: '',
         province: '',
         hasFinancial: 'all' as const,
+        syncStatus: 'all' as const,
         page: 1,
         pageSize: UPLIFT_PAGE_SIZE
       };
@@ -442,6 +527,7 @@ export default function UpliftPage() {
       }
     } finally {
       setLoading(false);
+      void refreshStats();
     }
   };
 
@@ -466,8 +552,8 @@ export default function UpliftPage() {
             <label className="form-label">Full name</label>
             <input
               className="form-input"
-              value={encoderDraft}
-              onChange={(e) => setEncoderDraft(e.target.value)}
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
               placeholder="e.g. Juan Dela Cruz"
             />
           </div>
@@ -575,26 +661,62 @@ export default function UpliftPage() {
         </div>
       )}
 
-      {(isAdmin || role === 'public') && (
-        <div className="glass-panel panel" style={{ marginBottom: '1rem' }}>
-          <div className="form-grid">
-            <div className="form-group" style={{ gridColumn: 'span 8' }}>
-              <label className="form-label">Encoder name</label>
-              <input
-                className="form-input"
-                value={encoderDraft}
-                onChange={(e) => setEncoderDraft(e.target.value)}
-                placeholder="Your full name"
-              />
-            </div>
-            <div className="form-group" style={{ gridColumn: 'span 4', display: 'flex', alignItems: 'flex-end' }}>
-              <button className="btn btn-secondary" onClick={saveEncoderName} style={{ width: '100%' }}>
-                Save name
-              </button>
-            </div>
+      {(isAdmin || role === 'public') ? (
+        <div className="uplift-status-bar glass-panel panel">
+          <div className="uplift-encoder-line">
+            <UserRound size={14} />
+            <span>
+              Encoder:{' '}
+              <strong>{encoderName || (isAdmin ? 'Admin' : '—')}</strong>
+            </span>
+            {!isOnline ? <span className="uplift-offline-pill">Offline</span> : null}
+          </div>
+          <div className="uplift-stat-chips">
+            <button
+              type="button"
+              className={`uplift-stat-chip pending ${syncStatus === 'pending' ? 'active' : ''}`}
+              onClick={() => {
+                const next = syncStatus === 'pending' ? 'all' : 'pending';
+                setSyncStatus(next);
+              }}
+              title="Filter pending (not yet synced)"
+            >
+              Pending <strong>{stats.pending}</strong>
+            </button>
+            <button
+              type="button"
+              className={`uplift-stat-chip synced ${syncStatus === 'synced' ? 'active' : ''}`}
+              onClick={() => {
+                const next = syncStatus === 'synced' ? 'all' : 'synced';
+                setSyncStatus(next);
+              }}
+              title="Filter synced online"
+            >
+              Synced <strong>{stats.synced}</strong>
+            </button>
+            <button
+              type="button"
+              className={`uplift-stat-chip updated ${syncStatus === 'updated' ? 'active' : ''}`}
+              onClick={() => {
+                const next = syncStatus === 'updated' ? 'all' : 'updated';
+                setSyncStatus(next);
+              }}
+              title="Filter financially updated"
+            >
+              Updated <strong>{stats.updated}</strong>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary uplift-sync-btn"
+              disabled={!isOnline || syncing || stats.pending === 0}
+              onClick={() => void handleManualSync()}
+            >
+              {syncing ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+              Sync{stats.pending > 0 ? ` (${stats.pending})` : ''}
+            </button>
           </div>
         </div>
-      )}
+      ) : null}
 
       <div className="glass-panel panel">
         <div className="uplift-list-toolbar">
@@ -645,6 +767,15 @@ export default function UpliftPage() {
                 {hasFinancial === 'yes' ? 'Has FSP' : 'No FSP'}
               </span>
             ) : null}
+            {syncStatus !== 'all' ? (
+              <span className="uplift-chip">
+                {syncStatus === 'pending'
+                  ? 'Pending sync'
+                  : syncStatus === 'synced'
+                    ? 'Synced'
+                    : 'Updated'}
+              </span>
+            ) : null}
             <button
               type="button"
               className="uplift-chip-clear"
@@ -664,7 +795,6 @@ export default function UpliftPage() {
                 <th>Birth date</th>
                 <th>Barangay</th>
                 <th>Municipality</th>
-                <th>Status</th>
                 <th>Financial</th>
                 <th />
               </tr>
@@ -672,7 +802,7 @@ export default function UpliftPage() {
             <tbody>
               {!loading && items.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
                     No households found. {isAdmin ? 'Import an Excel file to get started.' : ''}
                   </td>
                 </tr>
@@ -688,9 +818,10 @@ export default function UpliftPage() {
                   <td>{h.birth_date}</td>
                   <td>{h.barangay}</td>
                   <td>{h.city_municipality}</td>
-                  <td>{h.status || '—'}</td>
                   <td>
-                    {h.financial?.provider ? (
+                    {h.sync_status === 'pending' || h.sync_status === 'error' ? (
+                      <span className="uplift-sync-tag pending">Pending</span>
+                    ) : h.financial?.provider ? (
                       <span className="badge-online">{h.financial.provider}</span>
                     ) : (
                       <span style={{ color: 'var(--text-secondary)' }}>—</span>
@@ -724,7 +855,9 @@ export default function UpliftPage() {
                 <strong>
                   {[h.last_name, h.first_name, h.middle_name, h.suffix].filter(Boolean).join(', ')}
                 </strong>
-                {h.financial?.provider ? (
+                {h.sync_status === 'pending' || h.sync_status === 'error' ? (
+                  <span className="uplift-sync-tag pending">Pending</span>
+                ) : h.financial?.provider ? (
                   <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
                 ) : (
                   <span className="uplift-hh-pending">No FSP</span>
@@ -848,6 +981,19 @@ export default function UpliftPage() {
                   <option value="all">All</option>
                   <option value="yes">Updated</option>
                   <option value="no">Not yet</option>
+                </select>
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 6' }}>
+                <label className="form-label">Sync status</label>
+                <select
+                  className="form-select uplift-touch-input"
+                  value={syncStatus}
+                  onChange={(e) => setSyncStatus(e.target.value as SyncStatusFilter)}
+                >
+                  <option value="all">All</option>
+                  <option value="pending">Pending (not synced)</option>
+                  <option value="synced">Synced online</option>
+                  <option value="updated">Updated (has FSP)</option>
                 </select>
               </div>
               <div className="form-group" style={{ gridColumn: 'span 6' }}>
@@ -996,8 +1142,8 @@ export default function UpliftPage() {
                   <button
                     className="btn btn-primary"
                     onClick={() => {
-                      if (!encoderName) {
-                        addToast('error', 'Save your encoder name first.');
+                      if (!encoderName && !isAdmin) {
+                        addToast('error', 'Encoder name is required.');
                         return;
                       }
                       setEditing(true);
@@ -1010,7 +1156,7 @@ export default function UpliftPage() {
             ) : (
               <FinancialAddressForm
                 household={selected}
-                encoderName={encoderName}
+                encoderName={encoderName || (isAdmin ? 'Admin' : '')}
                 saving={saving}
                 onCancel={() => setEditing(false)}
                 onSubmit={handleSaveFinancial}

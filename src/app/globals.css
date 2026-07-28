@@ -2292,6 +2292,98 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 700;
 }
 
+.uplift-status-bar {
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.uplift-encoder-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.uplift-encoder-line strong {
+  color: var(--text-primary);
+}
+
+.uplift-offline-pill {
+  margin-left: 0.35rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
+.uplift-stat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.uplift-stat-chip {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+}
+
+.uplift-stat-chip strong {
+  color: var(--text-primary);
+  font-size: 0.8rem;
+}
+
+.uplift-stat-chip.active {
+  border-color: var(--accent-blue);
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--text-primary);
+}
+
+.uplift-stat-chip.pending.active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.uplift-stat-chip.synced.active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.uplift-sync-btn {
+  min-height: 2rem !important;
+  font-size: 0.78rem;
+  margin-left: auto;
+}
+
+.uplift-sync-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.uplift-sync-tag.pending {
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
 .uplift-active-filters {
   display: flex;
   flex-wrap: wrap;
@@ -2726,6 +2818,12 @@ h1, h2, h3, h4, h5, h6 {
 
   .uplift-list-actions .btn {
     flex: 1;
+    justify-content: center;
+  }
+
+  .uplift-sync-btn {
+    margin-left: 0;
+    width: 100%;
     justify-content: center;
   }
 

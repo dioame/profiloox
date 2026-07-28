@@ -7,10 +7,9 @@ export const NO_CARD_UPLOAD_PROVIDERS = [
   'LAND BANK OF THE PHILIPPINES'
 ] as const;
 
-export function providerNeedsCardUpload(provider: string): boolean {
-  const normalized = provider.trim().toLowerCase();
-  if (!normalized) return false;
-  return !NO_CARD_UPLOAD_PROVIDERS.some((p) => p.toLowerCase() === normalized);
+/** @deprecated Card upload no longer required for any provider. */
+export function providerNeedsCardUpload(_provider: string): boolean {
+  return false;
 }
 
 /** Provider list for the financial address form — GCash & Landbank first. */

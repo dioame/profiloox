@@ -47,6 +47,8 @@ export interface UpliftSearchParams {
   municipality?: string;
   province?: string;
   hasFinancial?: 'all' | 'yes' | 'no';
+  /** Local device sync / update status filter */
+  syncStatus?: 'all' | 'pending' | 'synced' | 'updated';
 }
 
 export interface UpliftSearchResult {

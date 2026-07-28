@@ -4,8 +4,6 @@ import { verifyAdminSessionToken, verifyPublicSessionToken } from '@/lib/auth';
 import { ADMIN_COOKIE, PUBLIC_COOKIE } from '@/types/auth';
 import { getUpliftHousehold, updateUpliftFinancial } from '@/db/upliftStore';
 import { EMPTY_FINANCIAL, type UpliftFinancial } from '@/types/uplift';
-import { providerNeedsCardUpload, UPLIFT_MAX_CARD_BYTES } from '@/constants/uplift';
-import { validateCardDataUrl } from '@/lib/upliftImport';
 
 function sessionOk() {
   const jar = cookies();
@@ -58,8 +56,6 @@ export async function PATCH(
     const account_name = String(body?.account_name || '').trim();
     const updated_by = String(body?.updated_by || '').trim();
     const certified = Boolean(body?.certified);
-    const card_front = body?.card_front ? String(body.card_front) : '';
-    const card_back = body?.card_back ? String(body.card_back) : '';
 
     if (!provider) {
       return NextResponse.json({ success: false, error: 'Select a provider.' }, { status: 400 });
@@ -83,32 +79,6 @@ export async function PATCH(
       );
     }
 
-    const needsCard = providerNeedsCardUpload(provider);
-    if (needsCard) {
-      if (!card_front && !existing.financial?.card_front) {
-        return NextResponse.json(
-          { success: false, error: 'Front of card photo is required for this provider.' },
-          { status: 400 }
-        );
-      }
-      if (!card_back && !existing.financial?.card_back) {
-        return NextResponse.json(
-          { success: false, error: 'Back of card photo is required for this provider.' },
-          { status: 400 }
-        );
-      }
-      for (const [label, value] of [
-        ['Front of card', card_front],
-        ['Back of card', card_back]
-      ] as const) {
-        if (!value) continue;
-        const err = validateCardDataUrl(value, UPLIFT_MAX_CARD_BYTES);
-        if (err) {
-          return NextResponse.json({ success: false, error: `${label}: ${err}` }, { status: 400 });
-        }
-      }
-    }
-
     const financial: UpliftFinancial = {
       ...EMPTY_FINANCIAL,
       ...(existing.financial || {}),
@@ -118,10 +88,8 @@ export async function PATCH(
       certified,
       updated_by,
       updated_at: new Date().toISOString(),
-      card_front: needsCard
-        ? card_front || existing.financial?.card_front || ''
-        : '',
-      card_back: needsCard ? card_back || existing.financial?.card_back || '' : ''
+      card_front: '',
+      card_back: ''
     };
 
     const updated = await updateUpliftFinancial(id, financial);

@@ -128,6 +128,24 @@ export async function countLocalUplift(): Promise<number> {
   return db.upliftHouseholds.count();
 }
 
+export async function getLocalUpliftStats(): Promise<{
+  total: number;
+  pending: number;
+  synced: number;
+  updated: number;
+}> {
+  const all = await db.upliftHouseholds.toArray();
+  let pending = 0;
+  let synced = 0;
+  let updated = 0;
+  for (const h of all) {
+    if (h.financial?.provider) updated += 1;
+    if (h.sync_status === 'pending' || h.sync_status === 'error') pending += 1;
+    else if (h.financial?.provider) synced += 1;
+  }
+  return { total: all.length, pending, synced, updated };
+}
+
 function matchesUplift(h: UpliftHousehold, params: UpliftSearchParams): boolean {
   const q = (params.q || '').trim().toLowerCase();
   if (q) {
@@ -166,6 +184,15 @@ function matchesUplift(h: UpliftHousehold, params: UpliftSearchParams): boolean 
   }
   if (params.hasFinancial === 'yes' && !h.financial?.provider) return false;
   if (params.hasFinancial === 'no' && h.financial?.provider) return false;
+  if (params.syncStatus === 'pending') {
+    if (h.sync_status !== 'pending' && h.sync_status !== 'error') return false;
+  } else if (params.syncStatus === 'synced') {
+    if (!h.financial?.provider || h.sync_status === 'pending' || h.sync_status === 'error') {
+      return false;
+    }
+  } else if (params.syncStatus === 'updated') {
+    if (!h.financial?.provider) return false;
+  }
   return true;
 }
 

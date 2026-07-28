@@ -137,9 +137,7 @@ export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
       'Account Name': h.financial?.account_name || '',
       Certified: h.financial?.certified ? 'Yes' : 'No',
       'Financial Updated By': h.financial?.updated_by || '',
-      'Financial Updated At': h.financial?.updated_at || '',
-      'Has Card Front': h.financial?.card_front ? 'Yes' : 'No',
-      'Has Card Back': h.financial?.card_back ? 'Yes' : 'No'
+      'Financial Updated At': h.financial?.updated_at || ''
     };
   });
 
