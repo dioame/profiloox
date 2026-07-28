@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminSessionToken, verifyPublicSessionToken } from '@/lib/auth';
 import { ADMIN_COOKIE, PUBLIC_COOKIE } from '@/types/auth';
-import { getUpliftHousehold, listUpliftForExport } from '@/db/upliftStore';
+import { getUpliftHousehold, listUpliftForExport, countUpliftForExport } from '@/db/upliftStore';
 import { householdsToWorkbook, singleHouseholdToWorkbook } from '@/lib/upliftImport';
 
 function sessionOk() {
@@ -43,6 +43,12 @@ export async function GET(request: NextRequest) {
     const municipality = searchParams.get('municipality') || undefined;
     const province = searchParams.get('province') || undefined;
     const onlyWithFinancial = searchParams.get('financial') === '1';
+
+    if (searchParams.get('count') === '1') {
+      const total = await countUpliftForExport({ municipality, province, onlyWithFinancial });
+      return NextResponse.json({ success: true, total });
+    }
+
     const rows = await listUpliftForExport({ municipality, province, onlyWithFinancial });
     const buffer = householdsToWorkbook(rows);
     const stamp = new Date().toISOString().slice(0, 10);

@@ -17,15 +17,19 @@ import {
 } from 'lucide-react';
 import Notification, { ToastMessage } from '@/components/Notification';
 import FinancialAddressForm from '@/components/uplift/FinancialAddressForm';
+import UpliftExportModal from '@/components/uplift/UpliftExportModal';
 import UpliftHouseholdPrepGate from '@/components/uplift/UpliftHouseholdPrepGate';
 import {
   getLocalUpliftHousehold,
   getLocalUpliftStats,
   getPendingUpliftUpdates,
+  listLocalUpliftMunicipalities,
+  listLocalUpliftProvinces,
   saveLocalUpliftHousehold,
   searchLocalUplift
 } from '@/db/indexedDB';
 import {
+  getDownloadedUpliftAreas,
   getStoredEncoderName,
   isUpliftHouseholdsReady,
   setStoredEncoderName
@@ -60,13 +64,16 @@ export default function UpliftPage() {
   const [provinces, setProvinces] = useState<string[]>([]);
   const [householdsReady, setHouseholdsReady] = useState(false);
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [offlineOnly, setOfflineOnly] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [stats, setStats] = useState({ total: 0, pending: 0, synced: 0, updated: 0 });
+  const [downloadedAreaCount, setDownloadedAreaCount] = useState(0);
 
   useEffect(() => {
     setHouseholdsReady(isUpliftHouseholdsReady());
+    setDownloadedAreaCount(getDownloadedUpliftAreas().length);
   }, []);
 
   const [items, setItems] = useState<UpliftHousehold[]>([]);
@@ -109,7 +116,10 @@ export default function UpliftPage() {
       .catch(() => setRole('anonymous'));
 
     const on = () => setIsOnline(true);
-    const off = () => setIsOnline(false);
+    const off = () => {
+      setIsOnline(false);
+      setOfflineOnly(true);
+    };
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     return () => {
@@ -120,8 +130,9 @@ export default function UpliftPage() {
 
   const refreshStats = useCallback(async () => {
     try {
+      // Stats reflect this device's offline pack when Offline only is on.
       const local = await getLocalUpliftStats();
-      if (!navigator.onLine) {
+      if (!navigator.onLine || offlineOnly) {
         setStats(local);
         return;
       }
@@ -147,23 +158,43 @@ export default function UpliftPage() {
         setStats({ total: 0, pending: 0, synced: 0, updated: 0 });
       }
     }
-  }, []);
+  }, [offlineOnly]);
 
-  const loadMeta = useCallback(async (prov?: string) => {
-    if (!navigator.onLine) return;
+  const refreshOfflineAreaOptions = useCallback(async (prov?: string) => {
     try {
-      const qs = new URLSearchParams({ meta: '1' });
-      if (prov) qs.set('province', prov);
-      const res = await fetch(`/api/uplift/households?${qs}`, { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success) {
-        if (Array.isArray(data.provinces)) setProvinces(data.provinces);
-        if (Array.isArray(data.municipalities)) setMunicipalities(data.municipalities);
-      }
+      const [provList, muniList] = await Promise.all([
+        listLocalUpliftProvinces(),
+        listLocalUpliftMunicipalities(prov)
+      ]);
+      if (provList.length) setProvinces(provList);
+      setMunicipalities(muniList);
+      return provList.length > 0;
     } catch {
-      /* offline */
+      return false;
     }
   }, []);
+
+  const loadMeta = useCallback(
+    async (prov?: string) => {
+      if (!navigator.onLine || offlineOnly) {
+        const ok = await refreshOfflineAreaOptions(prov);
+        if (ok || !navigator.onLine) return;
+      }
+      try {
+        const qs = new URLSearchParams({ meta: '1' });
+        if (prov) qs.set('province', prov);
+        const res = await fetch(`/api/uplift/households?${qs}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (data.success) {
+          if (Array.isArray(data.provinces)) setProvinces(data.provinces);
+          if (Array.isArray(data.municipalities)) setMunicipalities(data.municipalities);
+        }
+      } catch {
+        await refreshOfflineAreaOptions(prov);
+      }
+    },
+    [offlineOnly, refreshOfflineAreaOptions]
+  );
 
   const mergeRemoteWithLocal = useCallback(async (remote: UpliftHousehold[]) => {
     return Promise.all(
@@ -203,8 +234,8 @@ export default function UpliftPage() {
         pageSize: UPLIFT_PAGE_SIZE
       };
 
-      // Pending is device-local; Updated/Synced with FSP come from the server when online.
-      const useLocalOnly = !navigator.onLine || syncStatus === 'pending';
+      // Offline only / offline network: table uses this device's downloaded pack.
+      const useLocalOnly = !navigator.onLine || offlineOnly || syncStatus === 'pending';
 
       try {
         if (!useLocalOnly) {
@@ -270,6 +301,7 @@ export default function UpliftPage() {
       province,
       hasFinancial,
       syncStatus,
+      offlineOnly,
       refreshStats,
       mergeRemoteWithLocal
     ]
@@ -283,11 +315,16 @@ export default function UpliftPage() {
   }, []);
 
   useEffect(() => {
-    // Re-run list when status chips change (skip first paint — handled above)
+    // Re-run list when status chips / offline-only change
     if (!householdsReady) return;
     void search(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncStatus]);
+  }, [syncStatus, offlineOnly]);
+
+  useEffect(() => {
+    void loadMeta(province || undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offlineOnly, isOnline]);
 
   const syncPending = useCallback(async () => {
     if (!navigator.onLine) return 0;
@@ -408,38 +445,8 @@ export default function UpliftPage() {
     }
   };
 
-  const handleExport = async () => {
-    if (!isOnline) {
-      addToast('error', 'Connect to the internet to export Excel.');
-      return;
-    }
-    setExporting(true);
-    try {
-      const qs = new URLSearchParams();
-      if (municipality) qs.set('municipality', municipality);
-      if (province) qs.set('province', province);
-      // Prefer rows that already have FSP data when filtering by Updated chip.
-      if (syncStatus === 'updated' || syncStatus === 'synced' || hasFinancial === 'yes') {
-        qs.set('financial', '1');
-      }
-      const res = await fetch(`/api/uplift/export?${qs}`);
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Export failed.');
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `uplift_intake_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      addToast('success', 'Export downloaded.');
-    } catch (err: any) {
-      addToast('error', err?.message || 'Export failed.');
-    } finally {
-      setExporting(false);
-    }
+  const handleExport = () => {
+    setExportOpen(true);
   };
 
   const handleExportOne = async (h: UpliftHousehold) => {
@@ -565,7 +572,8 @@ export default function UpliftPage() {
     province,
     municipality,
     hasFinancial !== 'all' ? hasFinancial : '',
-    syncStatus !== 'all' ? syncStatus : ''
+    syncStatus !== 'all' ? syncStatus : '',
+    offlineOnly ? 'offline' : ''
   ].filter((v) => String(v || '').trim() !== '').length;
 
   const clearFiltersAndSearch = async () => {
@@ -667,6 +675,7 @@ export default function UpliftPage() {
           open
           onReady={() => {
             setHouseholdsReady(true);
+            setDownloadedAreaCount(getDownloadedUpliftAreas().length);
             void loadMeta();
             void search(1);
           }}
@@ -710,8 +719,8 @@ export default function UpliftPage() {
                   }}
                 />
               </label>
-              <button className="btn btn-secondary" onClick={() => void handleExport()} disabled={exporting}>
-                {exporting ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+              <button className="btn btn-secondary" onClick={() => handleExport()}>
+                <Download size={16} />
                 <span className="uplift-btn-label">Export</span>
               </button>
               <button
@@ -794,11 +803,11 @@ export default function UpliftPage() {
             <button
               type="button"
               className="btn btn-secondary uplift-sync-btn"
-              disabled={!isOnline || exporting}
-              title="Download Offline Intake Excel (UPLIFT template)"
-              onClick={() => void handleExport()}
+              disabled={!isOnline}
+              title="Export Excel (all, or by province/municipality)"
+              onClick={() => handleExport()}
             >
-              {exporting ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+              <Download size={14} />
               Export
             </button>
             <button
@@ -836,48 +845,62 @@ export default function UpliftPage() {
             <button
               type="button"
               className="btn btn-secondary"
-              title="Re-download households for a different province/city"
+              title="Add another municipality to this device (keeps existing downloads)"
               disabled={!isOnline}
               onClick={() => setAreaPickerOpen(true)}
             >
               <MapPin size={16} />
-              <span className="uplift-btn-label">Area</span>
+              <span className="uplift-btn-label">
+                Area{downloadedAreaCount > 0 ? ` (${downloadedAreaCount})` : ''}
+              </span>
             </button>
           </div>
         </div>
 
-        {activeFilterCount > 0 ? (
-          <div className="uplift-active-filters">
-            {q ? <span className="uplift-chip">Search: {q}</span> : null}
-            {firstName ? <span className="uplift-chip">FN: {firstName}</span> : null}
-            {middleName ? <span className="uplift-chip">MN: {middleName}</span> : null}
-            {lastName ? <span className="uplift-chip">LN: {lastName}</span> : null}
-            {birthDate ? <span className="uplift-chip">DOB: {birthDate}</span> : null}
-            {province ? <span className="uplift-chip">{province}</span> : null}
-            {municipality ? <span className="uplift-chip">{municipality}</span> : null}
-            {hasFinancial !== 'all' ? (
-              <span className="uplift-chip">
-                {hasFinancial === 'yes' ? 'Has FSP' : 'No FSP'}
-              </span>
-            ) : null}
-            {syncStatus !== 'all' ? (
-              <span className="uplift-chip">
-                {syncStatus === 'pending'
-                  ? 'Pending sync'
-                  : syncStatus === 'synced'
-                    ? 'Synced'
-                    : 'Updated'}
-              </span>
-            ) : null}
+        <div className="uplift-active-filters">
+          <button
+            type="button"
+            className={`uplift-chip uplift-chip-offline ${offlineOnly ? 'active' : ''}`}
+            onClick={() => setOfflineOnly((v) => !v)}
+            title={
+              offlineOnly
+                ? 'Showing only households downloaded on this device'
+                : 'Tap to show only offline downloaded households'
+            }
+          >
+            Offline only
+          </button>
+          {q ? <span className="uplift-chip">Search: {q}</span> : null}
+          {firstName ? <span className="uplift-chip">FN: {firstName}</span> : null}
+          {middleName ? <span className="uplift-chip">MN: {middleName}</span> : null}
+          {lastName ? <span className="uplift-chip">LN: {lastName}</span> : null}
+          {birthDate ? <span className="uplift-chip">DOB: {birthDate}</span> : null}
+          {province ? <span className="uplift-chip">{province}</span> : null}
+          {municipality ? <span className="uplift-chip">{municipality}</span> : null}
+          {hasFinancial !== 'all' ? (
+            <span className="uplift-chip">
+              {hasFinancial === 'yes' ? 'Has FSP' : 'No FSP'}
+            </span>
+          ) : null}
+          {syncStatus !== 'all' ? (
+            <span className="uplift-chip">
+              {syncStatus === 'pending'
+                ? 'Pending sync'
+                : syncStatus === 'synced'
+                  ? 'Synced'
+                  : 'Updated'}
+            </span>
+          ) : null}
+          {activeFilterCount > (offlineOnly ? 1 : 0) ? (
             <button
               type="button"
               className="uplift-chip-clear"
               onClick={() => void clearFiltersAndSearch()}
             >
-              Clear all
+              Clear filters
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
         <div className="table-responsive uplift-table-desktop">
           <table className="data-table">
@@ -1125,7 +1148,9 @@ export default function UpliftPage() {
                 </select>
               </div>
               <div className="form-group" style={{ gridColumn: 'span 6' }}>
-                <label className="form-label">Province</label>
+                <label className="form-label">
+                  Province{!isOnline || offlineOnly ? ' (offline pack)' : ''}
+                </label>
                 <select
                   className="form-select uplift-touch-input"
                   value={province}
@@ -1145,7 +1170,9 @@ export default function UpliftPage() {
                 </select>
               </div>
               <div className="form-group" style={{ gridColumn: 'span 6' }}>
-                <label className="form-label">Municipality</label>
+                <label className="form-label">
+                  Municipality{!isOnline || offlineOnly ? ' (offline pack)' : ''}
+                </label>
                 <select
                   className="form-select uplift-touch-input"
                   value={municipality}
@@ -1158,6 +1185,16 @@ export default function UpliftPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="form-group" style={{ gridColumn: 'span 12' }}>
+                <label className="uplift-certify" style={{ marginTop: 0 }}>
+                  <input
+                    type="checkbox"
+                    checked={offlineOnly}
+                    onChange={(e) => setOfflineOnly(e.target.checked)}
+                  />
+                  <span>Offline only — show households downloaded on this device</span>
+                </label>
               </div>
             </div>
 
@@ -1362,9 +1399,21 @@ export default function UpliftPage() {
         onReady={() => {
           setAreaPickerOpen(false);
           setHouseholdsReady(true);
+          setDownloadedAreaCount(getDownloadedUpliftAreas().length);
           void loadMeta();
           void search(1);
+          void refreshStats();
         }}
+      />
+
+      <UpliftExportModal
+        open={exportOpen}
+        isOnline={isOnline}
+        onlyWithFinancial={
+          syncStatus === 'updated' || syncStatus === 'synced' || hasFinancial === 'yes'
+        }
+        onClose={() => setExportOpen(false)}
+        onToast={addToast}
       />
     </div>
   );

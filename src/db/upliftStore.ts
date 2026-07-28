@@ -372,8 +372,8 @@ export async function listUpliftForExport(params?: {
     args.push(params.province.trim());
   }
   if (params?.municipality?.trim()) {
-    where.push('city_municipality LIKE ?');
-    args.push(`%${params.municipality.trim()}%`);
+    where.push('city_municipality = ?');
+    args.push(params.municipality.trim());
   }
   if (params?.onlyWithFinancial) {
     where.push(`financial_payload IS NOT NULL AND financial_payload != '' AND financial_payload != 'null'`);
@@ -388,6 +388,37 @@ export async function listUpliftForExport(params?: {
       args
     });
     return result.rows.map((row) => rowToHousehold(row as Record<string, any>));
+  });
+}
+
+export async function countUpliftForExport(params?: {
+  municipality?: string;
+  province?: string;
+  onlyWithFinancial?: boolean;
+}): Promise<number> {
+  const where: string[] = [];
+  const args: string[] = [];
+
+  if (params?.province?.trim()) {
+    where.push('province = ?');
+    args.push(params.province.trim());
+  }
+  if (params?.municipality?.trim()) {
+    where.push('city_municipality = ?');
+    args.push(params.municipality.trim());
+  }
+  if (params?.onlyWithFinancial) {
+    where.push(`financial_payload IS NOT NULL AND financial_payload != '' AND financial_payload != 'null'`);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+  return withClient(async (client) => {
+    const result = await client.execute({
+      sql: `SELECT COUNT(*) AS c FROM uplift_households ${whereSql}`,
+      args
+    });
+    return Number(result.rows[0]?.c || 0);
   });
 }
 

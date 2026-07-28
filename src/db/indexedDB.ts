@@ -142,6 +142,30 @@ export async function countLocalUplift(): Promise<number> {
   return db.upliftHouseholds.count();
 }
 
+/** Distinct provinces present in this device's offline Uplift pack. */
+export async function listLocalUpliftProvinces(): Promise<string[]> {
+  const all = await db.upliftHouseholds.toArray();
+  const set = new Set<string>();
+  for (const h of all) {
+    const p = String(h.province || '').trim();
+    if (p) set.add(p);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
+}
+
+/** Distinct municipalities in the offline pack (optionally filtered by province). */
+export async function listLocalUpliftMunicipalities(province?: string): Promise<string[]> {
+  const all = await db.upliftHouseholds.toArray();
+  const prov = (province || '').trim().toLowerCase();
+  const set = new Set<string>();
+  for (const h of all) {
+    if (prov && String(h.province || '').trim().toLowerCase() !== prov) continue;
+    const m = String(h.city_municipality || '').trim();
+    if (m) set.add(m);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
+}
+
 export async function getLocalUpliftStats(): Promise<{
   total: number;
   pending: number;

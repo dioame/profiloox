@@ -4,11 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { DownloadCloud, Loader2, MapPin, AlertTriangle, X } from 'lucide-react';
 import {
   downloadUpliftAreaPack,
-  getStoredUpliftArea,
+  getDownloadedUpliftAreas,
   isUpliftHouseholdsReady,
+  isUpliftMunicipalityDownloaded,
   OfflinePrepProgress,
-  setStoredUpliftArea,
-  UpliftAreaFilter
+  UpliftAreaFilter,
+  UpliftDownloadedArea
 } from '@/lib/offlinePrep';
 
 type Props = {
@@ -27,6 +28,7 @@ type AreaMeta = {
 
 /**
  * Separate from app offline pack — downloads household master data only on /uplift.
+ * New municipalities are appended; already-downloaded municipalities cannot be fetched again.
  */
 export default function UpliftHouseholdPrepGate({
   open,
@@ -38,11 +40,14 @@ export default function UpliftHouseholdPrepGate({
   const [province, setProvince] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [cities, setCities] = useState<string[]>([]);
+  const [downloaded, setDownloaded] = useState<UpliftDownloadedArea[]>([]);
   const [areaCount, setAreaCount] = useState<number | null>(null);
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<OfflinePrepProgress | null>(null);
   const [error, setError] = useState('');
+
+  const alreadyDownloaded = isUpliftMunicipalityDownloaded({ province, municipality });
 
   const loadCities = async (prov: string) => {
     try {
@@ -61,10 +66,14 @@ export default function UpliftHouseholdPrepGate({
   };
 
   const estimateArea = async (prov: string, city: string) => {
+    if (!city.trim()) {
+      setAreaCount(null);
+      return;
+    }
     try {
       const qs = new URLSearchParams({ page: '1', pageSize: '1' });
       if (prov) qs.set('province', prov);
-      if (city) qs.set('municipality', city);
+      qs.set('municipality', city);
       const res = await fetch(`/api/uplift/download-pack?${qs}`, {
         cache: 'no-store',
         credentials: 'same-origin'
@@ -90,9 +99,9 @@ export default function UpliftHouseholdPrepGate({
       return;
     }
 
-    const stored = getStoredUpliftArea();
-    setProvince(stored.province);
-    setMunicipality(stored.municipality);
+    setDownloaded(getDownloadedUpliftAreas());
+    setProvince('');
+    setMunicipality('');
     setLoadingMeta(true);
     setError('');
     setProgress(null);
@@ -121,8 +130,6 @@ export default function UpliftHouseholdPrepGate({
           municipalities: data.municipalities || []
         });
         setCities(data.municipalities || []);
-        if (stored.province) await loadCities(stored.province);
-        await estimateArea(stored.province, stored.municipality);
       } catch {
         if (!dismissible) onReady();
         else setError('Could not load areas. Stay online and try again.');
@@ -140,12 +147,20 @@ export default function UpliftHouseholdPrepGate({
 
   const handleDownload = async (area?: UpliftAreaFilter) => {
     const upliftArea = area || { province, municipality };
+    if (!upliftArea.municipality.trim()) {
+      setError('Select a city / municipality.');
+      return;
+    }
+    if (isUpliftMunicipalityDownloaded(upliftArea)) {
+      setError('This municipality is already downloaded. Pick a different one.');
+      return;
+    }
     setError('');
     setRunning(true);
     setProgress({ total: 1, done: 0, current: 'Starting…', percent: 0 });
     try {
-      setStoredUpliftArea(upliftArea);
       await downloadUpliftAreaPack(upliftArea, (p) => setProgress(p));
+      setDownloaded(getDownloadedUpliftAreas());
       onReady();
     } catch (err: any) {
       setError(err?.message || 'Household download failed. Stay online and try again.');
@@ -160,6 +175,10 @@ export default function UpliftHouseholdPrepGate({
   };
 
   if (!open) return null;
+
+  const availableCities = cities.filter(
+    (c) => !isUpliftMunicipalityDownloaded({ province, municipality: c })
+  );
 
   return (
     <div
@@ -192,11 +211,26 @@ export default function UpliftHouseholdPrepGate({
           )}
         </div>
 
-        <h2>Download households</h2>
+        <h2>{downloaded.length ? 'Add municipality' : 'Download households'}</h2>
         <p>
-          Choose a province and city to keep offline on this device. App files are already separate —
-          this step only downloads household records for Uplift.
+          {downloaded.length
+            ? 'Download another city without replacing data already on this device. Municipalities you already have cannot be downloaded again.'
+            : 'Choose a province and city to keep offline on this device. You can add more municipalities later.'}
         </p>
+
+        {downloaded.length > 0 ? (
+          <div className="uplift-downloaded-list">
+            <strong>Already on this device</strong>
+            <ul>
+              {downloaded.map((a) => (
+                <li key={`${a.province}::${a.municipality}`}>
+                  {[a.municipality, a.province].filter(Boolean).join(', ')}
+                  {a.count > 0 ? ` · ${a.count.toLocaleString()} HH` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {loadingMeta ? (
           <p className="offline-prep-wait">
@@ -218,7 +252,7 @@ export default function UpliftHouseholdPrepGate({
                   void loadCities(next);
                 }}
               >
-                <option value="">All provinces ({meta.total.toLocaleString()} HH)</option>
+                <option value="">Select province…</option>
                 {meta.provinces.map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -231,21 +265,29 @@ export default function UpliftHouseholdPrepGate({
               <select
                 className="form-select"
                 value={municipality}
-                disabled={running}
+                disabled={running || !province}
                 onChange={(e) => setMunicipality(e.target.value)}
               >
-                <option value="">All cities in selection</option>
-                {cities.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
+                <option value="">Select city…</option>
+                {cities.map((c) => {
+                  const taken = isUpliftMunicipalityDownloaded({ province, municipality: c });
+                  return (
+                    <option key={c} value={c} disabled={taken}>
+                      {c}
+                      {taken ? ' (already downloaded)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <p className="offline-prep-area-count">
-              {areaCount == null
-                ? 'Estimating household count…'
-                : `${areaCount.toLocaleString()} household${areaCount === 1 ? '' : 's'} will be downloaded`}
+              {!municipality.trim()
+                ? 'Select a city to estimate household count'
+                : alreadyDownloaded
+                  ? 'Already downloaded — choose a different city'
+                  : areaCount == null
+                    ? 'Estimating household count…'
+                    : `${areaCount.toLocaleString()} household${areaCount === 1 ? '' : 's'} will be added`}
             </p>
 
             {running && progress ? (
@@ -269,11 +311,22 @@ export default function UpliftHouseholdPrepGate({
               type="button"
               className="btn btn-primary"
               style={{ width: '100%' }}
-              disabled={running}
+              disabled={
+                running ||
+                !municipality.trim() ||
+                alreadyDownloaded ||
+                availableCities.length === 0
+              }
               onClick={() => void handleDownload({ province, municipality })}
             >
               {running ? <Loader2 size={14} className="animate-spin" /> : <DownloadCloud size={14} />}
-              <span>{running ? 'Downloading…' : 'Download households'}</span>
+              <span>
+                {running
+                  ? 'Downloading…'
+                  : downloaded.length
+                    ? 'Add municipality'
+                    : 'Download households'}
+              </span>
             </button>
 
             {dismissible ? (

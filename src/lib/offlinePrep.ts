@@ -4,10 +4,16 @@ export const OFFLINE_READY_KEY = 'profiloox-offline-ready';
 export const ENCODER_NAME_KEY = 'profiloox-encoder-name';
 export const UPLIFT_AREA_KEY = 'profiloox-uplift-offline-area';
 export const UPLIFT_HOUSEHOLDS_READY_KEY = 'profiloox-uplift-households-ready';
+export const UPLIFT_DOWNLOADED_AREAS_KEY = 'profiloox-uplift-downloaded-areas';
 
 export type UpliftAreaFilter = {
   province: string;
   municipality: string;
+};
+
+export type UpliftDownloadedArea = UpliftAreaFilter & {
+  count: number;
+  downloadedAt: string;
 };
 
 export type UpliftHouseholdsReadyInfo = {
@@ -17,8 +23,88 @@ export type UpliftHouseholdsReadyInfo = {
   count: number;
 };
 
+function areaKey(area: UpliftAreaFilter): string {
+  return `${area.province.trim().toLowerCase()}::${area.municipality.trim().toLowerCase()}`;
+}
+
+export function getDownloadedUpliftAreas(): UpliftDownloadedArea[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(UPLIFT_DOWNLOADED_AREAS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { areas?: UpliftDownloadedArea[] };
+      if (Array.isArray(parsed.areas)) {
+        return parsed.areas
+          .map((a) => ({
+            province: String(a.province || '').trim(),
+            municipality: String(a.municipality || '').trim(),
+            count: Number(a.count || 0),
+            downloadedAt: String(a.downloadedAt || '')
+          }))
+          .filter((a) => a.province || a.municipality);
+      }
+    }
+  } catch {
+    /* migrate below */
+  }
+
+  // Migrate legacy single-area ready key
+  try {
+    const raw = localStorage.getItem(UPLIFT_HOUSEHOLDS_READY_KEY);
+    if (raw) {
+      const legacy = JSON.parse(raw) as UpliftHouseholdsReadyInfo;
+      if (legacy?.readyAt && (legacy.province || legacy.municipality)) {
+        const migrated: UpliftDownloadedArea[] = [
+          {
+            province: String(legacy.province || '').trim(),
+            municipality: String(legacy.municipality || '').trim(),
+            count: Number(legacy.count || 0),
+            downloadedAt: String(legacy.readyAt || '')
+          }
+        ];
+        saveDownloadedUpliftAreas(migrated);
+        return migrated;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+function saveDownloadedUpliftAreas(areas: UpliftDownloadedArea[]): void {
+  localStorage.setItem(
+    UPLIFT_DOWNLOADED_AREAS_KEY,
+    JSON.stringify({ areas, updatedAt: new Date().toISOString() })
+  );
+}
+
+export function isUpliftMunicipalityDownloaded(area: UpliftAreaFilter): boolean {
+  const muni = area.municipality.trim();
+  if (!muni) return false;
+  const key = areaKey(area);
+  return getDownloadedUpliftAreas().some((a) => areaKey(a) === key);
+}
+
+export function addDownloadedUpliftArea(area: UpliftAreaFilter, count: number): void {
+  const next: UpliftDownloadedArea = {
+    province: area.province.trim(),
+    municipality: area.municipality.trim(),
+    count,
+    downloadedAt: new Date().toISOString()
+  };
+  const existing = getDownloadedUpliftAreas().filter((a) => areaKey(a) !== areaKey(next));
+  saveDownloadedUpliftAreas([...existing, next]);
+}
+
 export function getStoredUpliftArea(): UpliftAreaFilter {
   if (typeof window === 'undefined') return { province: '', municipality: '' };
+  const areas = getDownloadedUpliftAreas();
+  if (areas.length) {
+    // Prefer last downloaded as "current" focus
+    const last = areas[areas.length - 1];
+    return { province: last.province, municipality: last.municipality };
+  }
   try {
     const raw = localStorage.getItem(UPLIFT_AREA_KEY);
     if (!raw) return { province: '', municipality: '' };
@@ -44,6 +130,7 @@ export function setStoredUpliftArea(area: UpliftAreaFilter): void {
 
 export function isUpliftHouseholdsReady(): boolean {
   if (typeof window === 'undefined') return false;
+  if (getDownloadedUpliftAreas().length > 0) return true;
   try {
     const raw = localStorage.getItem(UPLIFT_HOUSEHOLDS_READY_KEY);
     if (!raw) return false;
@@ -63,15 +150,30 @@ export function markUpliftHouseholdsReady(area: UpliftAreaFilter, count: number)
   };
   localStorage.setItem(UPLIFT_HOUSEHOLDS_READY_KEY, JSON.stringify(payload));
   setStoredUpliftArea(area);
+  if (area.municipality.trim()) {
+    addDownloadedUpliftArea(area, count);
+  }
 }
 
 export function clearUpliftHouseholdsReady(): void {
   localStorage.removeItem(UPLIFT_HOUSEHOLDS_READY_KEY);
   localStorage.removeItem(UPLIFT_AREA_KEY);
+  localStorage.removeItem(UPLIFT_DOWNLOADED_AREAS_KEY);
 }
 
 export function getUpliftHouseholdsReadyInfo(): UpliftHouseholdsReadyInfo | null {
   if (typeof window === 'undefined') return null;
+  const areas = getDownloadedUpliftAreas();
+  if (areas.length) {
+    const total = areas.reduce((sum, a) => sum + (a.count || 0), 0);
+    const last = areas[areas.length - 1];
+    return {
+      readyAt: last.downloadedAt || new Date().toISOString(),
+      province: last.province,
+      municipality: last.municipality,
+      count: total
+    };
+  }
   try {
     const raw = localStorage.getItem(UPLIFT_HOUSEHOLDS_READY_KEY);
     if (!raw) return null;
@@ -262,7 +364,8 @@ async function syncActiveTemplate(): Promise<void> {
 /** Download uplift households into IndexedDB in chunks (optional if no uplift access). */
 async function syncUpliftHouseholds(
   onProgress?: (progress: OfflinePrepProgress) => void,
-  area?: UpliftAreaFilter
+  area?: UpliftAreaFilter,
+  options?: { append?: boolean }
 ): Promise<number> {
   try {
     const { clearLocalUpliftHouseholds, bulkPutLocalUplift } = await import('@/db/indexedDB');
@@ -271,6 +374,7 @@ async function syncUpliftHouseholds(
     const province = (area?.province || '').trim();
     const municipality = (area?.municipality || '').trim();
     const areaLabel = [municipality, province].filter(Boolean).join(', ') || 'all areas';
+    const append = Boolean(options?.append);
 
     let page = 1;
     let totalPages = 1;
@@ -302,8 +406,10 @@ async function syncUpliftHouseholds(
       const data = await res.json();
       if (!data.success) return 0;
 
-      if (first) {
+      if (first && !append) {
         await clearLocalUpliftHouseholds();
+        first = false;
+      } else {
         first = false;
       }
 
@@ -323,7 +429,7 @@ async function syncUpliftHouseholds(
       total: Math.max(totalPages, 1),
       done: totalPages,
       current: total
-        ? `Cached ${total.toLocaleString()} households (${areaLabel})`
+        ? `${append ? 'Added' : 'Cached'} ${total.toLocaleString()} households (${areaLabel})`
         : `No uplift households for ${areaLabel}`,
       percent: 100,
       mode: canUseCacheApi() ? 'cache' : 'http'
@@ -331,7 +437,6 @@ async function syncUpliftHouseholds(
 
     return total;
   } catch {
-    /* optional — uplift scope may not be granted */
     return 0;
   }
 }
@@ -491,13 +596,27 @@ export async function downloadOfflinePack(
   await downloadHttpWarmPack(urls, onProgress);
 }
 
-/** Download household master data for a province/city (Uplift only). */
+/** Download household master data for a province/city (Uplift only). Appends to existing packs. */
 export async function downloadUpliftAreaPack(
   area: UpliftAreaFilter,
   onProgress?: (progress: OfflinePrepProgress) => void
 ): Promise<number> {
-  setStoredUpliftArea(area);
-  const total = await syncUpliftHouseholds(onProgress, area);
-  markUpliftHouseholdsReady(area, total);
+  const province = area.province.trim();
+  const municipality = area.municipality.trim();
+  if (!municipality) {
+    throw new Error('Select a city / municipality to download.');
+  }
+  if (isUpliftMunicipalityDownloaded({ province, municipality })) {
+    throw new Error(
+      `${municipality}${province ? `, ${province}` : ''} is already downloaded on this device.`
+    );
+  }
+
+  const alreadyHasPack = getDownloadedUpliftAreas().length > 0 || isUpliftHouseholdsReady();
+  setStoredUpliftArea({ province, municipality });
+  const total = await syncUpliftHouseholds(onProgress, { province, municipality }, {
+    append: alreadyHasPack
+  });
+  markUpliftHouseholdsReady({ province, municipality }, total);
   return total;
 }
