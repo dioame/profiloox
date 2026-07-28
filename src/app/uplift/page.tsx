@@ -60,6 +60,7 @@ export default function UpliftPage() {
   const [householdsReady, setHouseholdsReady] = useState(false);
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [stats, setStats] = useState({ total: 0, pending: 0, synced: 0, updated: 0 });
 
