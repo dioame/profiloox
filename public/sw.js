@@ -1,61 +1,92 @@
-const CACHE_NAME = 'profiloox-survey-v3';
+const CACHE_NAME = 'profiloox-survey-v4';
+
+// App-shell pages only (never hashed /_next build files)
 const ASSETS_TO_CACHE = [
   '/',
-  '/dashboard',
-  '/survey',
-  '/records',
-  '/settings',
-  '/m/survey',
   '/manifest.json',
   '/profiloo.png'
 ];
 
-// Save the pages so the app opens without internet
+function isNextBuildAsset(pathname) {
+  return pathname.startsWith('/_next/');
+}
+
+function isApiRequest(pathname) {
+  return pathname.startsWith('/api/');
+}
+
+function isNavigationRequest(request) {
+  return (
+    request.mode === 'navigate' ||
+    (request.method === 'GET' &&
+      (request.headers.get('accept') || '').includes('text/html'))
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS_TO_CACHE))
+      .then(() => self.skipWaiting())
   );
 });
 
-// Clear out pages saved by older versions of the app
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keyList) => {
-      return Promise.all(
-        keyList.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+      )
+      .then(() => self.clients.claim())
   );
 });
 
-// Show the saved copy right away, then refresh it in the background
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  // Never serve saved copies of data requests; those are handled by the app itself
-  if (url.pathname.startsWith('/api/')) {
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (isApiRequest(url.pathname)) return;
+
+  // Always go to the network for Next.js build files.
+  // Caching hashed chunks is fine only with fresh HTML; stale HTML + missing
+  // chunks causes ChunkLoadError after every redeploy.
+  if (isNextBuildAsset(url.pathname)) {
+    event.respondWith(fetch(request));
     return;
   }
 
+  // HTML navigations: network-first so redeploys pick up new chunk hashes.
+  if (isNavigationRequest(request)) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/')))
+    );
+    return;
+  }
+
+  // Other static assets (icons, manifest): cache-first, refresh in background
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-        }
-        return networkResponse;
-      }).catch(() => {
-        return cachedResponse;
-      });
+    caches.match(request).then((cachedResponse) => {
+      const fetchPromise = fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => cachedResponse);
 
       return cachedResponse || fetchPromise;
     })

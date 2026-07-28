@@ -59,7 +59,18 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js')
+        .then((reg) => {
+          reg.update().catch(() => undefined);
+        })
         .catch((err) => console.error('Offline mode could not be prepared:', err));
+
+      // After a deploy, the new SW claims the page — reload once to load matching chunks
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
     }
 
     (async () => {
