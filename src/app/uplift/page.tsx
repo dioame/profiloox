@@ -10,7 +10,6 @@ import {
   MapPin,
   RefreshCw,
   Search,
-  Upload,
   UserRound,
   Wallet,
   X
@@ -61,7 +60,7 @@ export default function UpliftPage() {
   const [householdsReady, setHouseholdsReady] = useState(false);
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [stats, setStats] = useState({ total: 0, pending: 0, synced: 0, updated: 0 });
 
   useEffect(() => {
@@ -79,7 +78,6 @@ export default function UpliftPage() {
   const [editingEntry, setEditingEntry] = useState<UpliftFinancial | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [importing, setImporting] = useState(false);
   const [creatingLink, setCreatingLink] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
 
@@ -383,31 +381,20 @@ export default function UpliftPage() {
     addToast('success', 'Encoder name saved.');
   };
 
-  const handleImport = async (file: File | null) => {
-    if (!file || !isAdmin) return;
-    setImporting(true);
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/uplift/households', { method: 'POST', body: form });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Import failed.');
-      addToast('success', data.message || 'Import complete.');
-      await loadMeta();
-      await search(1);
-    } catch (err: any) {
-      addToast('error', err?.message || 'Import failed.');
-    } finally {
-      setImporting(false);
+  const handleExport = async () => {
+    if (!isOnline) {
+      addToast('error', 'Connect to the internet to export Excel.');
+      return;
     }
-  };
-
-  const handleExportAdmin = async () => {
-    if (!isAdmin) return;
+    setExporting(true);
     try {
       const qs = new URLSearchParams();
       if (municipality) qs.set('municipality', municipality);
       if (province) qs.set('province', province);
+      // Prefer rows that already have FSP data when filtering by Updated chip.
+      if (syncStatus === 'updated' || syncStatus === 'synced' || hasFinancial === 'yes') {
+        qs.set('financial', '1');
+      }
       const res = await fetch(`/api/uplift/export?${qs}`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -423,6 +410,8 @@ export default function UpliftPage() {
       addToast('success', 'Export downloaded.');
     } catch (err: any) {
       addToast('error', err?.message || 'Export failed.');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -532,6 +521,9 @@ export default function UpliftPage() {
       }
       setEditing(false);
       setEditingEntry(null);
+    } catch (err: any) {
+      addToast('error', err?.message || 'Could not save financial address.');
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -677,22 +669,8 @@ export default function UpliftPage() {
         <div className="toolbar uplift-toolbar" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           {isAdmin && (
             <>
-              <label className="btn btn-secondary" style={{ cursor: importing ? 'wait' : 'pointer' }}>
-                {importing ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
-                <span className="uplift-btn-label">Import Excel</span>
-                <input
-                  type="file"
-                  accept=".xlsx,.xls"
-                  hidden
-                  disabled={importing}
-                  onChange={(e) => {
-                    handleImport(e.target.files?.[0] || null);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-              <button className="btn btn-secondary" onClick={handleExportAdmin}>
-                <Download size={16} />
+              <button className="btn btn-secondary" onClick={() => void handleExport()} disabled={exporting}>
+                {exporting ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
                 <span className="uplift-btn-label">Export</span>
               </button>
               <button
@@ -771,6 +749,16 @@ export default function UpliftPage() {
               title="Households with a financial address (FSP)"
             >
               Updated <strong>{stats.updated}</strong>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary uplift-sync-btn"
+              disabled={!isOnline || exporting}
+              title="Download Offline Intake Excel (UPLIFT template)"
+              onClick={() => void handleExport()}
+            >
+              {exporting ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+              Export
             </button>
             <button
               type="button"

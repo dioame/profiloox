@@ -2583,6 +2583,11 @@ h1, h2, h3, h4, h5, h6 {
   -webkit-overflow-scrolling: touch;
 }
 
+.uplift-detail-modal.is-editing {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
 .uplift-detail-header {
   display: flex;
   justify-content: space-between;
@@ -2633,6 +2638,7 @@ h1, h2, h3, h4, h5, h6 {
   gap: 0;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .uplift-financial-body {
@@ -2640,11 +2646,29 @@ h1, h2, h3, h4, h5, h6 {
   flex-direction: column;
   gap: 0.75rem;
   flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 0.35rem;
+  -webkit-overflow-scrolling: touch;
 }
 
 .uplift-financial-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.uplift-rep-block {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.uplift-rep-fields {
+  display: grid;
   gap: 0.75rem;
 }
 
@@ -2866,6 +2890,7 @@ h1, h2, h3, h4, h5, h6 {
 .uplift-form-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.55rem;
   margin-top: 0.85rem;
@@ -2875,9 +2900,17 @@ h1, h2, h3, h4, h5, h6 {
   min-height: 2.75rem;
 }
 
+.uplift-form-footer-sticky {
+  flex-shrink: 0;
+  margin: 0.5rem 0 0;
+  padding: 0.85rem 0 calc(0.85rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+}
+
 .uplift-form-footer-sticky .btn-primary {
-  flex: 1;
-  min-width: 10rem;
+  flex: 0 1 auto;
+  min-width: 9rem;
 }
 
 .uplift-field-error {
@@ -3014,12 +3047,16 @@ h1, h2, h3, h4, h5, h6 {
     z-index: 3;
     margin: 0.75rem -0.9rem 0;
     padding: 0.75rem 0.9rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-    background: linear-gradient(to top, var(--bg-card) 70%, transparent);
+    background: var(--bg-card);
     border-top: 1px solid var(--border-subtle);
     justify-content: stretch;
   }
 
   .uplift-form-footer-sticky .btn {
+    flex: 1;
+  }
+
+  .uplift-form-footer-sticky .btn-primary {
     flex: 1;
   }
 

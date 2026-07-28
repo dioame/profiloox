@@ -5,10 +5,6 @@ import { ADMIN_COOKIE, PUBLIC_COOKIE } from '@/types/auth';
 import { getUpliftHousehold, listUpliftForExport } from '@/db/upliftStore';
 import { householdsToWorkbook, singleHouseholdToWorkbook } from '@/lib/upliftImport';
 
-function requireAdmin() {
-  return verifyAdminSessionToken(cookies().get(ADMIN_COOKIE)?.value);
-}
-
 function sessionOk() {
   const jar = cookies();
   if (verifyAdminSessionToken(jar.get(ADMIN_COOKIE)?.value)) return { admin: true as const };
@@ -17,7 +13,7 @@ function sessionOk() {
   return null;
 }
 
-/** Admin bulk export, or encoder single-household export via ?id= */
+/** Bulk Offline Intake export (admin or public uplift), or single household via ?id= */
 export async function GET(request: NextRequest) {
   const session = sessionOk();
   if (!session) {
@@ -42,13 +38,6 @@ export async function GET(request: NextRequest) {
           'Content-Disposition': `attachment; filename="${filename}"`
         }
       });
-    }
-
-    if (!session.admin && !requireAdmin()) {
-      return NextResponse.json(
-        { success: false, error: 'Admin sign-in required for bulk export.' },
-        { status: 401 }
-      );
     }
 
     const municipality = searchParams.get('municipality') || undefined;

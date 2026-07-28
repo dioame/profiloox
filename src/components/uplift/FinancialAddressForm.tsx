@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Info, Plus } from 'lucide-react';
 import SearchableSelect from '@/components/SearchableSelect';
 import { UPLIFT_PROVIDER_OPTIONS, UPLIFT_RELATIONSHIP_OPTIONS } from '@/constants/uplift';
@@ -31,6 +31,7 @@ export default function FinancialAddressForm({
 }: Props) {
   const existingBanks = normalizeFinancialList(household.financial);
   const seed = editingEntry || null;
+  const formRef = useRef<HTMLFormElement>(null);
   const [pcn, setPcn] = useState(seed?.pcn || '');
   const [provider, setProvider] = useState(seed?.provider || '');
   const [accountNumber, setAccountNumber] = useState(seed?.account_number || '');
@@ -51,6 +52,9 @@ export default function FinancialAddressForm({
   const [remarks, setRemarks] = useState(seed?.remarks || '');
   const [error, setError] = useState('');
 
+  const editingKey = editingEntry?.id || '';
+  const householdKey = household.household_id;
+
   useEffect(() => {
     const next = editingEntry || null;
     setPcn(next?.pcn || '');
@@ -68,36 +72,53 @@ export default function FinancialAddressForm({
     setRepresentativeRelationship(next?.representative_relationship || '');
     setRemarks(next?.remarks || '');
     setError('');
-  }, [
-    household.household_id,
-    editingEntry,
-    household.first_name,
-    household.middle_name,
-    household.last_name,
-    household.suffix
-  ]);
+    // Only re-seed when switching household or edit target — not on every parent re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [householdKey, editingKey]);
+
+  const readField = (name: string, fallback: string) => {
+    const fd = formRef.current ? new FormData(formRef.current) : null;
+    const fromDom = fd ? String(fd.get(name) || '').trim() : '';
+    return fromDom || fallback.trim();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
+    const mobile = isRepresentative
+      ? readField('representative_mobile', representativeMobile)
+      : '';
+    const relationship = isRepresentative
+      ? readField('representative_relationship', representativeRelationship)
+      : '';
+    const accountNo = readField('account_number', accountNumber);
+    const accountNm = readField('account_name', accountName);
+    const pcnValue = readField('pcn', pcn);
+    const remarksValue = readField('remarks', remarks);
+
+    if (isRepresentative) {
+      setRepresentativeMobile(mobile);
+      setRepresentativeRelationship(relationship);
+    }
+
     if (!provider) {
       setError('Select a provider.');
       return;
     }
-    if (!accountNumber.trim()) {
+    if (!accountNo) {
       setError('Account number is required.');
       return;
     }
-    if (!accountName.trim()) {
+    if (!accountNm) {
       setError('Account name is required.');
       return;
     }
-    if (isRepresentative && !representativeMobile.trim()) {
+    if (isRepresentative && !mobile) {
       setError('Mobile number is required for a representative.');
       return;
     }
-    if (isRepresentative && !representativeRelationship.trim()) {
+    if (isRepresentative && !relationship) {
       setError('Relationship is required for a representative.');
       return;
     }
@@ -113,14 +134,14 @@ export default function FinancialAddressForm({
     const financial: UpliftFinancial = {
       ...EMPTY_FINANCIAL,
       id: editingEntry?.id || newFinancialId(),
-      pcn: pcn.trim(),
+      pcn: pcnValue,
       provider,
-      account_number: accountNumber.trim(),
-      account_name: accountName.trim(),
+      account_number: accountNo,
+      account_name: accountNm,
       is_representative: isRepresentative,
-      representative_mobile: isRepresentative ? representativeMobile.trim() : '',
-      representative_relationship: isRepresentative ? representativeRelationship.trim() : '',
-      remarks: remarks.trim(),
+      representative_mobile: isRepresentative ? mobile : '',
+      representative_relationship: isRepresentative ? relationship : '',
+      remarks: remarksValue,
       certified: true,
       updated_by: encoderName.trim(),
       updated_at: new Date().toISOString(),
@@ -138,7 +159,7 @@ export default function FinancialAddressForm({
   const isEdit = Boolean(editingEntry?.id);
 
   return (
-    <form className="uplift-financial-form" onSubmit={handleSubmit}>
+    <form ref={formRef} className="uplift-financial-form" onSubmit={handleSubmit} noValidate>
       <div className="uplift-financial-body">
         {!isEdit && existingBanks.length > 0 ? (
           <div className="uplift-existing-banks">
@@ -158,6 +179,7 @@ export default function FinancialAddressForm({
           <label className="form-label">PCN</label>
           <input
             className="form-input uplift-touch-input"
+            name="pcn"
             value={pcn}
             onChange={(e) => setPcn(e.target.value)}
             placeholder="Optional"
@@ -186,10 +208,10 @@ export default function FinancialAddressForm({
             <label className="form-label">ACCOUNT NUMBER</label>
             <input
               className="form-input uplift-touch-input"
+              name="account_number"
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
               placeholder="Account number or mobile"
-              inputMode="numeric"
               autoComplete="off"
             />
           </div>
@@ -197,6 +219,7 @@ export default function FinancialAddressForm({
             <label className="form-label">ACCOUNT NAME</label>
             <input
               className="form-input uplift-touch-input"
+              name="account_name"
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
               placeholder="Registered account name"
@@ -213,65 +236,69 @@ export default function FinancialAddressForm({
           </span>
         </div>
 
-        <label className="uplift-certify">
-          <input
-            type="checkbox"
-            checked={isRepresentative}
-            onChange={(e) => setIsRepresentative(e.target.checked)}
-          />
-          <span>Tick if representative</span>
-        </label>
+        <div className="uplift-rep-block">
+          <label className="uplift-certify">
+            <input
+              type="checkbox"
+              checked={isRepresentative}
+              onChange={(e) => setIsRepresentative(e.target.checked)}
+            />
+            <span>Tick if representative</span>
+          </label>
 
-        {isRepresentative ? (
-          <>
-            <div className="form-group">
-              <label className="form-label">MOBILE NUMBER *</label>
-              <input
-                className="form-input uplift-touch-input"
-                value={representativeMobile}
-                onChange={(e) => setRepresentativeMobile(e.target.value)}
-                placeholder="09XXXXXXXXX"
-                inputMode="tel"
-                autoComplete="tel"
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">RELATIONSHIP *</label>
-              <div className="uplift-suggest-chips" role="listbox" aria-label="Relationship suggestions">
-                {UPLIFT_RELATIONSHIP_OPTIONS.map((opt) => {
-                  const active =
-                    representativeRelationship.trim().toLowerCase() === opt.toLowerCase();
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      className={`uplift-suggest-chip ${active ? 'active' : ''}`}
-                      onClick={() => setRepresentativeRelationship(opt)}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
+          {isRepresentative ? (
+            <div className="uplift-rep-fields">
+              <div className="form-group">
+                <label className="form-label">MOBILE NUMBER *</label>
+                <input
+                  className="form-input uplift-touch-input"
+                  name="representative_mobile"
+                  value={representativeMobile}
+                  onChange={(e) => setRepresentativeMobile(e.target.value)}
+                  onInput={(e) => setRepresentativeMobile((e.target as HTMLInputElement).value)}
+                  placeholder="09XXXXXXXXX"
+                  inputMode="tel"
+                  autoComplete="tel"
+                />
               </div>
-              <input
-                className="form-input uplift-touch-input"
-                value={representativeRelationship}
-                onChange={(e) => setRepresentativeRelationship(e.target.value)}
-                placeholder="Tap a suggestion or type"
-                autoComplete="off"
-                required
-              />
+              <div className="form-group">
+                <label className="form-label">RELATIONSHIP *</label>
+                <div className="uplift-suggest-chips" role="listbox" aria-label="Relationship suggestions">
+                  {UPLIFT_RELATIONSHIP_OPTIONS.map((opt) => {
+                    const active =
+                      representativeRelationship.trim().toLowerCase() === opt.toLowerCase();
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        className={`uplift-suggest-chip ${active ? 'active' : ''}`}
+                        onClick={() => setRepresentativeRelationship(opt)}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  className="form-input uplift-touch-input"
+                  name="representative_relationship"
+                  value={representativeRelationship}
+                  onChange={(e) => setRepresentativeRelationship(e.target.value)}
+                  placeholder="Tap a suggestion or type"
+                  autoComplete="off"
+                />
+              </div>
             </div>
-          </>
-        ) : null}
+          ) : null}
+        </div>
 
         <div className="form-group">
           <label className="form-label">REMARKS</label>
           <textarea
             className="form-input uplift-touch-input uplift-remarks"
+            name="remarks"
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
             placeholder="Optional notes"
