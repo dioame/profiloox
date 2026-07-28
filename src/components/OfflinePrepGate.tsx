@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DownloadCloud, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import {
+  canUseCacheApi,
   downloadOfflinePack,
   isOfflinePackReady,
   OfflinePrepProgress
@@ -34,6 +35,7 @@ export default function OfflinePrepGate({
   });
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
+  const [secure, setSecure] = useState(true);
   const started = useRef(false);
 
   const runDownload = async () => {
@@ -55,6 +57,8 @@ export default function OfflinePrepGate({
       started.current = false;
       return;
     }
+
+    setSecure(canUseCacheApi());
 
     if (isOfflinePackReady()) {
       onReady();
@@ -84,6 +88,14 @@ export default function OfflinePrepGate({
 
         <h2>{title}</h2>
         <p>{description}</p>
+
+        {!secure ? (
+          <p className="offline-prep-http-note">
+            This site is on <strong>HTTP</strong> (not HTTPS). Browsers block the PWA Cache API here, so
+            files are warmed into the device instead. Survey answers still save on this device; for full
+            installable offline PWA, serve the app over HTTPS.
+          </p>
+        ) : null}
 
         <div className="offline-prep-bar-track" aria-hidden={!running && !progress.total}>
           <div

@@ -2178,4 +2178,16 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 0.82rem;
 }
 
+.offline-prep-http-note {
+  margin: -0.35rem 0 0.9rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
 
