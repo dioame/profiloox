@@ -32,6 +32,8 @@ export interface UpliftFinancial {
   is_representative?: boolean;
   /** Required when is_representative is true. */
   representative_mobile?: string;
+  /** Required when is_representative is true (e.g. spouse, child, relative). */
+  representative_relationship?: string;
   remarks?: string;
   card_front?: string;
   card_back?: string;
@@ -77,6 +79,7 @@ export const EMPTY_FINANCIAL: UpliftFinancial = {
   account_name: '',
   is_representative: false,
   representative_mobile: '',
+  representative_relationship: '',
   remarks: '',
   certified: false,
   updated_by: '',
@@ -103,6 +106,7 @@ function normalizeOneFinancial(raw: Record<string, unknown>): UpliftFinancial | 
     pcn: String(raw.pcn || '').trim(),
     remarks: String(raw.remarks || '').trim(),
     representative_mobile: String(raw.representative_mobile || '').trim(),
+    representative_relationship: String(raw.representative_relationship || '').trim(),
     is_representative: Boolean(raw.is_representative),
     certified: Boolean(raw.certified),
     updated_by: String(raw.updated_by || '').trim(),

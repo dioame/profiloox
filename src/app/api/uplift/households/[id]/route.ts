@@ -47,8 +47,9 @@ function parseEntryFromBody(body: Record<string, unknown>): UpliftFinancial | nu
   const certified = Boolean(body?.certified);
   const is_representative = Boolean(body?.is_representative);
   const representative_mobile = String(body?.representative_mobile || '').trim();
+  const representative_relationship = String(body?.representative_relationship || '').trim();
   if (!provider || !account_number || !account_name || !certified || !updated_by) return null;
-  if (is_representative && !representative_mobile) return null;
+  if (is_representative && (!representative_mobile || !representative_relationship)) return null;
   return {
     ...EMPTY_FINANCIAL,
     id: String(body?.id || '') || newFinancialId(),
@@ -58,6 +59,7 @@ function parseEntryFromBody(body: Record<string, unknown>): UpliftFinancial | nu
     account_name,
     is_representative,
     representative_mobile: is_representative ? representative_mobile : '',
+    representative_relationship: is_representative ? representative_relationship : '',
     remarks: String(body?.remarks || '').trim(),
     certified: true,
     updated_by,
@@ -107,6 +109,12 @@ export async function PATCH(
             { status: 400 }
           );
         }
+        if (entry.is_representative && !String(entry.representative_relationship || '').trim()) {
+          return NextResponse.json(
+            { success: false, error: 'Relationship is required for a representative.' },
+            { status: 400 }
+          );
+        }
         if (!entry.updated_by) {
           return NextResponse.json(
             { success: false, error: 'Encoder name is required.' },
@@ -136,6 +144,15 @@ export async function PATCH(
         if (Boolean(body?.is_representative) && !String(body?.representative_mobile || '').trim()) {
           return NextResponse.json(
             { success: false, error: 'Mobile number is required for a representative.' },
+            { status: 400 }
+          );
+        }
+        if (
+          Boolean(body?.is_representative) &&
+          !String(body?.representative_relationship || '').trim()
+        ) {
+          return NextResponse.json(
+            { success: false, error: 'Relationship is required for a representative.' },
             { status: 400 }
           );
         }

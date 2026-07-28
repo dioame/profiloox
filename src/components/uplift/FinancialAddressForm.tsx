@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Info, Plus } from 'lucide-react';
 import SearchableSelect from '@/components/SearchableSelect';
-import { UPLIFT_PROVIDER_OPTIONS } from '@/constants/uplift';
+import { UPLIFT_PROVIDER_OPTIONS, UPLIFT_RELATIONSHIP_OPTIONS } from '@/constants/uplift';
 import type { UpliftFinancial, UpliftHousehold } from '@/types/uplift';
 import {
   EMPTY_FINANCIAL,
@@ -45,6 +45,9 @@ export default function FinancialAddressForm({
   const [representativeMobile, setRepresentativeMobile] = useState(
     seed?.representative_mobile || ''
   );
+  const [representativeRelationship, setRepresentativeRelationship] = useState(
+    seed?.representative_relationship || ''
+  );
   const [remarks, setRemarks] = useState(seed?.remarks || '');
   const [error, setError] = useState('');
 
@@ -62,6 +65,7 @@ export default function FinancialAddressForm({
     setCertified(Boolean(next?.certified));
     setIsRepresentative(Boolean(next?.is_representative));
     setRepresentativeMobile(next?.representative_mobile || '');
+    setRepresentativeRelationship(next?.representative_relationship || '');
     setRemarks(next?.remarks || '');
     setError('');
   }, [
@@ -93,6 +97,10 @@ export default function FinancialAddressForm({
       setError('Mobile number is required for a representative.');
       return;
     }
+    if (isRepresentative && !representativeRelationship.trim()) {
+      setError('Relationship is required for a representative.');
+      return;
+    }
     if (!certified) {
       setError('Please certify that the account information is accurate.');
       return;
@@ -111,6 +119,7 @@ export default function FinancialAddressForm({
       account_name: accountName.trim(),
       is_representative: isRepresentative,
       representative_mobile: isRepresentative ? representativeMobile.trim() : '',
+      representative_relationship: isRepresentative ? representativeRelationship.trim() : '',
       remarks: remarks.trim(),
       certified: true,
       updated_by: encoderName.trim(),
@@ -214,18 +223,49 @@ export default function FinancialAddressForm({
         </label>
 
         {isRepresentative ? (
-          <div className="form-group">
-            <label className="form-label">MOBILE NUMBER *</label>
-            <input
-              className="form-input uplift-touch-input"
-              value={representativeMobile}
-              onChange={(e) => setRepresentativeMobile(e.target.value)}
-              placeholder="09XXXXXXXXX"
-              inputMode="tel"
-              autoComplete="tel"
-              required
-            />
-          </div>
+          <>
+            <div className="form-group">
+              <label className="form-label">MOBILE NUMBER *</label>
+              <input
+                className="form-input uplift-touch-input"
+                value={representativeMobile}
+                onChange={(e) => setRepresentativeMobile(e.target.value)}
+                placeholder="09XXXXXXXXX"
+                inputMode="tel"
+                autoComplete="tel"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">RELATIONSHIP *</label>
+              <div className="uplift-suggest-chips" role="listbox" aria-label="Relationship suggestions">
+                {UPLIFT_RELATIONSHIP_OPTIONS.map((opt) => {
+                  const active =
+                    representativeRelationship.trim().toLowerCase() === opt.toLowerCase();
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={`uplift-suggest-chip ${active ? 'active' : ''}`}
+                      onClick={() => setRepresentativeRelationship(opt)}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                className="form-input uplift-touch-input"
+                value={representativeRelationship}
+                onChange={(e) => setRepresentativeRelationship(e.target.value)}
+                placeholder="Tap a suggestion or type"
+                autoComplete="off"
+                required
+              />
+            </div>
+          </>
         ) : null}
 
         <div className="form-group">

@@ -25,6 +25,25 @@ export const UPLIFT_PROVIDER_OPTIONS: string[] = [
 
 export const UPLIFT_MAX_CARD_BYTES = 3 * 1024 * 1024;
 
+/** Common representative relationships — encoders can tap to fill. */
+export const UPLIFT_RELATIONSHIP_OPTIONS = [
+  'Spouse',
+  'Child',
+  'Parent',
+  'Sibling',
+  'Grandparent',
+  'Grandchild',
+  'Aunt / Uncle',
+  'Niece / Nephew',
+  'In-law',
+  'Cousin',
+  'Guardian',
+  'Caregiver',
+  'Relative',
+  'Neighbor',
+  'Friend'
+] as const;
+
 /** Read-only fields shown on the household detail panel. */
 export const UPLIFT_DISPLAY_FIELDS: Array<{ key: keyof import('@/types/uplift').UpliftHouseholdBase; label: string }> = [
   { key: 'household_id', label: 'Household ID (HHID)' },

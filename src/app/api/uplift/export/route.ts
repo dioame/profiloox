@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
     const scope =
       [municipality, province].filter(Boolean).join('_').replace(/\s+/g, '_').toUpperCase() ||
       'ALL';
-    const filename = `uplift_export_${scope}_${stamp}.xlsx`;
+    const filename = `uplift_intake_${scope}_${stamp}.xlsx`;
 
     return new NextResponse(Buffer.from(buffer), {
       headers: {

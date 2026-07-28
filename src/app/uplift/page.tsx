@@ -417,7 +417,7 @@ export default function UpliftPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `uplift_export_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `uplift_intake_${new Date().toISOString().slice(0, 10)}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
       addToast('success', 'Export downloaded.');
@@ -1240,10 +1240,18 @@ export default function UpliftPage() {
                             <span className="detail-value">{f.is_representative ? 'Yes' : 'No'}</span>
                           </div>
                           {f.is_representative ? (
-                            <div className="detail-item">
-                              <span className="detail-label">Mobile number</span>
-                              <span className="detail-value">{f.representative_mobile || '—'}</span>
-                            </div>
+                            <>
+                              <div className="detail-item">
+                                <span className="detail-label">Mobile number</span>
+                                <span className="detail-value">{f.representative_mobile || '—'}</span>
+                              </div>
+                              <div className="detail-item">
+                                <span className="detail-label">Relationship</span>
+                                <span className="detail-value">
+                                  {f.representative_relationship || '—'}
+                                </span>
+                              </div>
+                            </>
                           ) : null}
                           <div className="detail-item">
                             <span className="detail-label">Remarks</span>

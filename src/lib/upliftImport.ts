@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
-import type { UpliftHousehold } from '@/types/uplift';
+import fs from 'fs';
+import path from 'path';
+import type { UpliftFinancial, UpliftHousehold } from '@/types/uplift';
 import { normalizeFinancialList } from '@/types/uplift';
 
 function cell(row: Record<string, unknown>, ...keys: string[]): string {
@@ -111,67 +113,228 @@ export function parseUpliftWorkbook(
   return out;
 }
 
-export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
-  const data: Record<string, string>[] = [];
+const UPLIFT_TEMPLATE_CANDIDATES = [
+  path.join(process.cwd(), 'templates', 'UPLIFT_TEMPLATE.xlsx'),
+  path.join(process.cwd(), 'data', 'UPLIFT_TEMPLATE.xlsx')
+];
+
+function resolveUpliftTemplatePath(): string {
+  for (const p of UPLIFT_TEMPLATE_CANDIDATES) {
+    if (fs.existsSync(p)) return p;
+  }
+  throw new Error(
+    `Uplift export template not found. Place UPLIFT_TEMPLATE.xlsx in /templates or /data.`
+  );
+}
+
+const INTAKE_SHEET = 'Offline Intake';
+/** First data row in Offline Intake (1-based Excel row 6). */
+const INTAKE_DATA_START_ROW = 5;
+
+function mostCommon(values: string[]): string {
+  const counts = new Map<string, number>();
+  for (const v of values) {
+    const key = v.trim();
+    if (!key) continue;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  let best = '';
+  let bestN = 0;
+  counts.forEach((n, k) => {
+    if (n > bestN) {
+      best = k;
+      bestN = n;
+    }
+  });
+  return best;
+}
+
+function toCollectionDate(iso?: string): Date {
+  if (iso) {
+    const d = new Date(iso);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return new Date();
+}
+
+function formatYmd(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function formatRecordId(d: Date, rowIndex1Based: number): string {
+  return `OFF-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${String(rowIndex1Based).padStart(4, '0')}`;
+}
+
+function syncStatusLabel(status?: string): string {
+  if (status === 'pending' || status === 'error') return 'In Queue';
+  if (status === 'synced') return 'Submitted';
+  return 'Not Submitted';
+}
+
+function encoderNotes(f: UpliftFinancial | null): string {
+  if (!f) return '';
+  const parts: string[] = [];
+  if (f.remarks?.trim()) parts.push(f.remarks.trim());
+  if (f.is_representative) {
+    parts.push(
+      `Representative${f.representative_relationship ? ` (${f.representative_relationship})` : ''}`
+    );
+    if (f.representative_mobile?.trim()) {
+      parts.push(`Mobile: ${f.representative_mobile.trim()}`);
+    }
+  }
+  return parts.join(' | ');
+}
+
+function setCell(ws: XLSX.WorkSheet, row: number, col: number, value: string | number | Date) {
+  const addr = XLSX.utils.encode_cell({ r: row, c: col });
+  if (value instanceof Date) {
+    ws[addr] = { t: 'd', v: value, z: 'yyyy-mm-dd' };
+    return;
+  }
+  if (typeof value === 'number') {
+    ws[addr] = { t: 'n', v: value };
+    return;
+  }
+  ws[addr] = { t: 's', v: String(value ?? '') };
+}
+
+type IntakeRow = {
+  collectionDate: Date;
+  encoderName: string;
+  beneficiaryId: string;
+  pcn: string;
+  lastName: string;
+  firstName: string;
+  middleName: string;
+  suffix: string;
+  birthDate: string;
+  mobile: string;
+  hasExistingFsp: 'Yes' | 'No';
+  nominatedFsp: string;
+  fspAccountName: string;
+  fspAccountNo: string;
+  notes: string;
+  syncStatus: string;
+  province: string;
+  municipality: string;
+};
+
+function flattenForIntake(rows: UpliftHousehold[]): IntakeRow[] {
+  const out: IntakeRow[] = [];
   for (const h of rows) {
-    const [yyyy, mm, dd] = (h.birth_date || '').split('-');
     const banks = normalizeFinancialList(h.financial);
-    const base = {
-      HHID: h.household_id,
-      'First Name': h.first_name,
-      'Middle Name': h.middle_name,
-      'Last Name': h.last_name,
-      Ext: h.suffix,
-      MM: mm || '',
-      DD: dd || '',
-      YYYY: yyyy || '',
-      Barangay: h.barangay,
-      'City/Municipality': h.city_municipality,
-      Province: h.province,
-      'Other Address': h.other_address,
-      Status: h.status,
-      'Paid At': h.paid_at,
-      'Payout Site': h.payout_site,
-      Claimant: h.claimant,
-      'Payout Master': h.payout_master,
-      'Encoded By': h.encoded_by
-    };
     if (!banks.length) {
-      data.push({
-        ...base,
-        Provider: '',
-        PCN: '',
-        'Account Number': '',
-        'Account Name': '',
-        Representative: '',
-        'Representative Mobile': '',
-        Remarks: '',
-        Certified: '',
-        'Financial Updated By': '',
-        'Financial Updated At': ''
+      out.push({
+        collectionDate: toCollectionDate(h.updated_at || h.imported_at),
+        encoderName: h.encoded_by || '',
+        beneficiaryId: h.household_id,
+        pcn: '',
+        lastName: h.last_name,
+        firstName: h.first_name,
+        middleName: h.middle_name,
+        suffix: h.suffix,
+        birthDate: h.birth_date,
+        mobile: '',
+        hasExistingFsp: 'No',
+        nominatedFsp: '',
+        fspAccountName: '',
+        fspAccountNo: '',
+        notes: '',
+        syncStatus: syncStatusLabel(h.sync_status),
+        province: h.province,
+        municipality: h.city_municipality
       });
       continue;
     }
     for (const f of banks) {
-      data.push({
-        ...base,
-        Provider: f.provider || '',
-        PCN: f.pcn || '',
-        'Account Number': f.account_number || '',
-        'Account Name': f.account_name || '',
-        Representative: f.is_representative ? 'Yes' : 'No',
-        'Representative Mobile': f.representative_mobile || '',
-        Remarks: f.remarks || '',
-        Certified: f.certified ? 'Yes' : 'No',
-        'Financial Updated By': f.updated_by || '',
-        'Financial Updated At': f.updated_at || ''
+      out.push({
+        collectionDate: toCollectionDate(f.updated_at || h.updated_at),
+        encoderName: f.updated_by || h.encoded_by || '',
+        beneficiaryId: h.household_id,
+        pcn: f.pcn || '',
+        lastName: h.last_name,
+        firstName: h.first_name,
+        middleName: h.middle_name,
+        suffix: h.suffix,
+        birthDate: h.birth_date,
+        mobile: f.is_representative ? f.representative_mobile || '' : '',
+        hasExistingFsp: 'Yes',
+        nominatedFsp: f.provider || '',
+        fspAccountName: f.account_name || '',
+        fspAccountNo: f.account_number || '',
+        notes: encoderNotes(f),
+        syncStatus: syncStatusLabel(h.sync_status),
+        province: h.province,
+        municipality: h.city_municipality
       });
     }
   }
+  return out;
+}
 
-  const ws = XLSX.utils.json_to_sheet(data);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Households');
+/**
+ * Export using data/UPLIFT_TEMPLATE.xlsx (Offline Intake + Reference Lists).
+ * One Offline Intake row per nominated FSP (or one row with Has_Existing_FSP=No).
+ */
+export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
+  const templatePath = resolveUpliftTemplatePath();
+  const templateBuf = fs.readFileSync(templatePath);
+  const wb = XLSX.read(templateBuf, {
+    type: 'buffer',
+    cellStyles: true,
+    cellFormula: true,
+    cellNF: true
+  });
+
+  const ws = wb.Sheets[INTAKE_SHEET];
+  if (!ws) {
+    throw new Error(`Sheet "${INTAKE_SHEET}" missing from Uplift template.`);
+  }
+
+  const intakeRows = flattenForIntake(rows);
+  const province = mostCommon(intakeRows.map((r) => r.province));
+  const municipality = mostCommon(intakeRows.map((r) => r.municipality));
+
+  // Activity location header (Excel row 3): Region | Province | Municipality / City
+  setCell(ws, 2, 5, province); // F3 — Province value
+  setCell(ws, 2, 11, municipality); // L3 — Municipality / City value
+
+  intakeRows.forEach((row, i) => {
+    const r = INTAKE_DATA_START_ROW + i;
+    const seq = i + 1;
+    setCell(ws, r, 0, formatRecordId(row.collectionDate, seq)); // Record_ID
+    setCell(ws, r, 1, formatYmd(row.collectionDate)); // Collection_Date
+    setCell(ws, r, 2, row.encoderName); // Encoder_Name
+    setCell(ws, r, 3, row.beneficiaryId); // Beneficiary_ID (HHID)
+    setCell(ws, r, 4, row.pcn); // PCN_or_ePhilID
+    setCell(ws, r, 5, row.lastName);
+    setCell(ws, r, 6, row.firstName);
+    setCell(ws, r, 7, row.middleName);
+    setCell(ws, r, 8, row.suffix);
+    setCell(ws, r, 9, row.birthDate); // Birth_Date
+    setCell(ws, r, 10, ''); // Sex (not in household master)
+    setCell(ws, r, 11, row.mobile); // Mobile_Number
+    setCell(ws, r, 12, 'Preloaded beneficiary master list'); // ID_Verification_Method
+    setCell(ws, r, 13, row.hasExistingFsp); // Has_Existing_FSP
+    setCell(ws, r, 14, row.nominatedFsp); // Nominated_FSP
+    setCell(ws, r, 15, row.fspAccountName); // FSP_Account_Name
+    setCell(ws, r, 16, row.fspAccountNo); // FSP_Account_No_or_Mobile
+    setCell(ws, r, 17, row.notes); // Encoder_Notes
+    // Leave quality-check formula columns (S–V) as in template when present
+    setCell(ws, r, 22, row.syncStatus); // Sync_Status
+  });
+
+  const lastRow = Math.max(INTAKE_DATA_START_ROW + Math.max(intakeRows.length, 1) - 1, 505);
+  if (!ws['!ref']) {
+    ws['!ref'] = `A1:AB${lastRow + 1}`;
+  } else {
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    range.e.r = Math.max(range.e.r, lastRow);
+    range.e.c = Math.max(range.e.c, 27);
+    ws['!ref'] = XLSX.utils.encode_range(range);
+  }
+
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
 }
 

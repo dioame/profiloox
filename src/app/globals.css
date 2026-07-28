@@ -2786,6 +2786,32 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.45;
 }
 
+.uplift-suggest-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.uplift-suggest-chip {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 2.25rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.uplift-suggest-chip.active {
+  color: var(--accent-blue);
+  background: var(--accent-blue-light);
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
 .uplift-existing-banks {
   margin-bottom: 0.85rem;
   padding: 0.65rem 0.75rem;
