@@ -21,6 +21,8 @@ export interface UpliftHouseholdBase {
 }
 
 export interface UpliftFinancial {
+  /** Optional Pantawid / PhilSys PCN — not the household ID. */
+  pcn?: string;
   provider: string;
   account_number: string;
   account_name: string;
@@ -60,6 +62,7 @@ export interface UpliftSearchResult {
 }
 
 export const EMPTY_FINANCIAL: UpliftFinancial = {
+  pcn: '',
   provider: '',
   account_number: '',
   account_name: '',

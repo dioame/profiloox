@@ -133,6 +133,7 @@ export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
       'Payout Master': h.payout_master,
       'Encoded By': h.encoded_by,
       Provider: h.financial?.provider || '',
+      PCN: h.financial?.pcn || '',
       'Account Number': h.financial?.account_number || '',
       'Account Name': h.financial?.account_name || '',
       Certified: h.financial?.certified ? 'Yes' : 'No',

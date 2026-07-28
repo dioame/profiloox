@@ -23,6 +23,7 @@ export default function FinancialAddressForm({
   onCancel
 }: Props) {
   const existing = household.financial;
+  const [pcn, setPcn] = useState(existing?.pcn || '');
   const [provider, setProvider] = useState(existing?.provider || '');
   const [accountNumber, setAccountNumber] = useState(existing?.account_number || '');
   const [accountName, setAccountName] = useState(
@@ -35,6 +36,7 @@ export default function FinancialAddressForm({
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setPcn(existing?.pcn || '');
     setProvider(existing?.provider || '');
     setAccountNumber(existing?.account_number || '');
     setAccountName(
@@ -81,6 +83,7 @@ export default function FinancialAddressForm({
 
     const financial: UpliftFinancial = {
       ...EMPTY_FINANCIAL,
+      pcn: pcn.trim(),
       provider,
       account_number: accountNumber.trim(),
       account_name: accountName.trim(),
@@ -105,9 +108,10 @@ export default function FinancialAddressForm({
           <label className="form-label">PCN</label>
           <input
             className="form-input uplift-touch-input"
-            value={household.household_id}
-            readOnly
-            tabIndex={-1}
+            value={pcn}
+            onChange={(e) => setPcn(e.target.value)}
+            placeholder="Optional"
+            autoComplete="off"
           />
         </div>
 

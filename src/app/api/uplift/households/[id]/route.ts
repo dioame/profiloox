@@ -51,6 +51,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
+    const pcn = String(body?.pcn || '').trim();
     const provider = String(body?.provider || '').trim();
     const account_number = String(body?.account_number || '').trim();
     const account_name = String(body?.account_name || '').trim();
@@ -82,6 +83,7 @@ export async function PATCH(
     const financial: UpliftFinancial = {
       ...EMPTY_FINANCIAL,
       ...(existing.financial || {}),
+      pcn,
       provider,
       account_number,
       account_name,

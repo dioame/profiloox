@@ -795,7 +795,7 @@ export default function UpliftPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>PCN</th>
+                <th>HHID</th>
                 <th>Name</th>
                 <th>Birth date</th>
                 <th>Barangay</th>
@@ -888,7 +888,7 @@ export default function UpliftPage() {
                   <span>{h.barangay || '—'}</span>
                   <span>{h.city_municipality || '—'}</span>
                 </div>
-                <code className="uplift-hh-id">PCN: {h.household_id}</code>
+                <code className="uplift-hh-id">{h.household_id}</code>
               </button>
               <div className="uplift-hh-card-actions">
                 <button
@@ -1113,7 +1113,7 @@ export default function UpliftPage() {
                     .join(' ')}
                 </h2>
                 <p>
-                  <code>PCN: {selected.household_id}</code>
+                  <code>{selected.household_id}</code>
                 </p>
               </div>
               <button
@@ -1143,6 +1143,10 @@ export default function UpliftPage() {
                 </h3>
                 {selected.financial?.provider ? (
                   <div className="detail-grid">
+                    <div className="detail-item">
+                      <span className="detail-label">PCN</span>
+                      <span className="detail-value">{selected.financial.pcn || '—'}</span>
+                    </div>
                     <div className="detail-item">
                       <span className="detail-label">Provider</span>
                       <span className="detail-value">{selected.financial.provider}</span>
