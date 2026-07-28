@@ -507,6 +507,13 @@ h1, h2, h3, h4, h5, h6 {
   white-space: nowrap;
 }
 
+.uplift-table-desktop .badge-online {
+  white-space: normal;
+  word-break: break-word;
+  max-width: 11rem;
+  line-height: 1.3;
+}
+
 .badge-online {
   background: var(--accent-emerald-light);
   color: var(--accent-emerald);
@@ -2525,20 +2532,28 @@ h1, h2, h3, h4, h5, h6 {
 .uplift-hh-card-top strong {
   font-size: 0.95rem;
   line-height: 1.3;
+  min-width: 0;
+  flex: 1;
+  word-break: break-word;
 }
 
 .uplift-hh-badge {
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.65rem !important;
+  display: inline-block;
+  max-width: 100%;
+  width: fit-content;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  word-break: break-word;
+  line-height: 1.35;
+  font-size: 0.68rem !important;
+  padding: 0.2rem 0.55rem;
+  text-align: left;
 }
 
 .uplift-hh-pending {
   font-size: 0.72rem;
   color: var(--text-secondary);
-  flex-shrink: 0;
 }
 
 .uplift-hh-card-meta {

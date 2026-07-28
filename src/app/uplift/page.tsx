@@ -875,14 +875,14 @@ export default function UpliftPage() {
                   <strong>
                     {[h.last_name, h.first_name, h.middle_name, h.suffix].filter(Boolean).join(', ')}
                   </strong>
-                  {h.sync_status === 'pending' || h.sync_status === 'error' ? (
-                    <span className="uplift-sync-tag pending">Pending</span>
-                  ) : h.financial?.provider ? (
-                    <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
-                  ) : (
-                    <span className="uplift-hh-pending">No FSP</span>
-                  )}
                 </div>
+                {h.sync_status === 'pending' || h.sync_status === 'error' ? (
+                  <span className="uplift-sync-tag pending">Pending</span>
+                ) : h.financial?.provider ? (
+                  <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
+                ) : (
+                  <span className="uplift-hh-pending">No FSP</span>
+                )}
                 <div className="uplift-hh-card-meta">
                   <span>{h.birth_date || '—'}</span>
                   <span>{h.barangay || '—'}</span>
