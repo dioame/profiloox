@@ -32,6 +32,11 @@ import {
 } from '@/lib/offlinePrep';
 import { UPLIFT_DISPLAY_FIELDS, UPLIFT_PAGE_SIZE } from '@/constants/uplift';
 import type { UpliftFinancial, UpliftHousehold } from '@/types/uplift';
+import {
+  financialProvidersLabel,
+  hasFinancialAddresses,
+  normalizeFinancialList
+} from '@/types/uplift';
 
 type AuthRole = 'admin' | 'public' | 'anonymous';
 type SyncStatusFilter = 'all' | 'pending' | 'synced' | 'updated';
@@ -71,6 +76,7 @@ export default function UpliftPage() {
 
   const [selected, setSelected] = useState<UpliftHousehold | null>(null);
   const [editing, setEditing] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<UpliftFinancial | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [importing, setImporting] = useState(false);
@@ -165,13 +171,15 @@ export default function UpliftPage() {
         if (local?.sync_status === 'pending' || local?.sync_status === 'error') {
           return {
             ...h,
-            financial: local.financial || h.financial,
+            financial: normalizeFinancialList(local.financial?.length ? local.financial : h.financial),
             sync_status: local.sync_status
           };
         }
+        const financial = normalizeFinancialList(h.financial);
         return {
           ...h,
-          sync_status: h.financial?.provider ? ('synced' as const) : h.sync_status
+          financial,
+          sync_status: financial.length ? ('synced' as const) : h.sync_status
         };
       })
     );
@@ -285,16 +293,21 @@ export default function UpliftPage() {
     const pending = await getPendingUpliftUpdates();
     let ok = 0;
     for (const h of pending) {
-      if (!h.financial) continue;
+      const list = normalizeFinancialList(h.financial);
+      if (!list.length) continue;
       try {
         const res = await fetch(`/api/uplift/households/${encodeURIComponent(h.household_id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(h.financial)
+          body: JSON.stringify({ financial: list })
         });
         const data = await res.json();
         if (res.ok && data.success && data.data) {
-          await saveLocalUpliftHousehold({ ...data.data, sync_status: 'synced' });
+          await saveLocalUpliftHousehold({
+            ...data.data,
+            financial: normalizeFinancialList(data.data.financial),
+            sync_status: 'synced'
+          });
           ok += 1;
         }
       } catch {
@@ -346,8 +359,9 @@ export default function UpliftPage() {
       const local = await getLocalUpliftHousehold(h.household_id);
       if (local) full = local;
     }
-    setSelected(full);
+    setSelected({ ...full, financial: normalizeFinancialList(full.financial) });
     setEditing(Boolean(opts?.edit));
+    setEditingEntry(null);
   };
 
   const openFinancialUpdate = async (h: UpliftHousehold) => {
@@ -470,33 +484,41 @@ export default function UpliftPage() {
     }
   };
 
-  const handleSaveFinancial = async (financial: UpliftFinancial) => {
+  const handleSaveFinancial = async (entry: UpliftFinancial) => {
     if (!selected) return;
     setSaving(true);
     try {
+      const current = normalizeFinancialList(selected.financial);
+      const idx = current.findIndex((f) => f.id && f.id === entry.id);
+      const nextList =
+        idx >= 0 ? current.map((f, i) => (i === idx ? entry : f)) : [...current, entry];
+
       if (navigator.onLine) {
         const res = await fetch(
           `/api/uplift/households/${encodeURIComponent(selected.household_id)}`,
           {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(financial)
+            body: JSON.stringify({ financial: nextList })
           }
         );
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.error || 'Save failed.');
-        const updated = data.data as UpliftHousehold;
+        const updated = {
+          ...(data.data as UpliftHousehold),
+          financial: normalizeFinancialList((data.data as UpliftHousehold).financial)
+        };
         await saveLocalUpliftHousehold({ ...updated, sync_status: 'synced' });
         setSelected(updated);
         setItems((prev) =>
           prev.map((h) => (h.household_id === updated.household_id ? updated : h))
         );
-        addToast('success', 'Financial address saved.');
+        addToast('success', idx >= 0 ? 'Bank updated.' : 'Bank added.');
         void refreshStats();
       } else {
         const updated: UpliftHousehold = {
           ...selected,
-          financial,
+          financial: nextList,
           updated_at: new Date().toISOString(),
           sync_status: 'pending'
         };
@@ -509,6 +531,7 @@ export default function UpliftPage() {
         void refreshStats();
       }
       setEditing(false);
+      setEditingEntry(null);
     } finally {
       setSaving(false);
     }
@@ -862,8 +885,8 @@ export default function UpliftPage() {
                   <td>
                     {h.sync_status === 'pending' || h.sync_status === 'error' ? (
                       <span className="uplift-sync-tag pending">Pending</span>
-                    ) : h.financial?.provider ? (
-                      <span className="badge-online">{h.financial.provider}</span>
+                    ) : hasFinancialAddresses(h) ? (
+                      <span className="badge-online">{financialProvidersLabel(h.financial)}</span>
                     ) : (
                       <span style={{ color: 'var(--text-secondary)' }}>—</span>
                     )}
@@ -914,8 +937,10 @@ export default function UpliftPage() {
                 </div>
                 {h.sync_status === 'pending' || h.sync_status === 'error' ? (
                   <span className="uplift-sync-tag pending">Pending</span>
-                ) : h.financial?.provider ? (
-                  <span className="badge-online uplift-hh-badge">{h.financial.provider}</span>
+                ) : hasFinancialAddresses(h) ? (
+                  <span className="badge-online uplift-hh-badge">
+                    {financialProvidersLabel(h.financial)}
+                  </span>
                 ) : (
                   <span className="uplift-hh-pending">No FSP</span>
                 )}
@@ -1135,7 +1160,13 @@ export default function UpliftPage() {
       {selected && (
         <div
           className={`modal-backdrop uplift-modal-backdrop ${editing ? 'is-editing' : ''}`}
-          onClick={() => !saving && setSelected(null)}
+          onClick={() => {
+            if (!saving) {
+              setSelected(null);
+              setEditing(false);
+              setEditingEntry(null);
+            }
+          }}
         >
           <div
             className={`uplift-detail-modal ${editing ? 'is-editing' : ''}`}
@@ -1154,7 +1185,13 @@ export default function UpliftPage() {
               </div>
               <button
                 className="btn btn-icon uplift-modal-close"
-                onClick={() => !saving && setSelected(null)}
+                onClick={() => {
+                  if (!saving) {
+                    setSelected(null);
+                    setEditing(false);
+                    setEditingEntry(null);
+                  }
+                }}
                 aria-label="Close"
               >
                 <X size={18} />
@@ -1175,48 +1212,70 @@ export default function UpliftPage() {
                 </div>
 
                 <h3 className="uplift-section-title" style={{ marginTop: '1.25rem' }}>
-                  Financial address
+                  Financial addresses
                 </h3>
-                {selected.financial?.provider ? (
-                  <div className="detail-grid">
-                    <div className="detail-item">
-                      <span className="detail-label">PCN</span>
-                      <span className="detail-value">{selected.financial.pcn || '—'}</span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Provider</span>
-                      <span className="detail-value">{selected.financial.provider}</span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Account number</span>
-                      <span className="detail-value">{selected.financial.account_number}</span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Account name</span>
-                      <span className="detail-value">{selected.financial.account_name}</span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Representative</span>
-                      <span className="detail-value">
-                        {selected.financial.is_representative ? 'Yes' : 'No'}
-                      </span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Remarks</span>
-                      <span className="detail-value">{selected.financial.remarks || '—'}</span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Updated by</span>
-                      <span className="detail-value">{selected.financial.updated_by || '—'}</span>
-                    </div>
-                    <div className="detail-item">
-                      <span className="detail-label">Updated at</span>
-                      <span className="detail-value">
-                        {selected.financial.updated_at
-                          ? new Date(selected.financial.updated_at).toLocaleString()
-                          : '—'}
-                      </span>
-                    </div>
+                {hasFinancialAddresses(selected) ? (
+                  <div className="uplift-bank-list">
+                    {normalizeFinancialList(selected.financial).map((f) => (
+                      <div key={f.id || `${f.provider}-${f.account_number}`} className="uplift-bank-card">
+                        <div className="detail-grid">
+                          <div className="detail-item">
+                            <span className="detail-label">PCN</span>
+                            <span className="detail-value">{f.pcn || '—'}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-label">Provider</span>
+                            <span className="detail-value">{f.provider}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-label">Account number</span>
+                            <span className="detail-value">{f.account_number}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-label">Account name</span>
+                            <span className="detail-value">{f.account_name}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-label">Representative</span>
+                            <span className="detail-value">{f.is_representative ? 'Yes' : 'No'}</span>
+                          </div>
+                          {f.is_representative ? (
+                            <div className="detail-item">
+                              <span className="detail-label">Mobile number</span>
+                              <span className="detail-value">{f.representative_mobile || '—'}</span>
+                            </div>
+                          ) : null}
+                          <div className="detail-item">
+                            <span className="detail-label">Remarks</span>
+                            <span className="detail-value">{f.remarks || '—'}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-label">Updated by</span>
+                            <span className="detail-value">{f.updated_by || '—'}</span>
+                          </div>
+                          <div className="detail-item">
+                            <span className="detail-label">Updated at</span>
+                            <span className="detail-value">
+                              {f.updated_at ? new Date(f.updated_at).toLocaleString() : '—'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => {
+                            if (!encoderName && !isAdmin) {
+                              addToast('error', 'Encoder name is required.');
+                              return;
+                            }
+                            setEditingEntry(f);
+                            setEditing(true);
+                          }}
+                        >
+                          Edit bank
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <p style={{ color: 'var(--text-secondary)' }}>No financial address yet.</p>
@@ -1234,10 +1293,11 @@ export default function UpliftPage() {
                         addToast('error', 'Encoder name is required.');
                         return;
                       }
+                      setEditingEntry(null);
                       setEditing(true);
                     }}
                   >
-                    Update financial address
+                    Add bank
                   </button>
                 </div>
               </>
@@ -1246,7 +1306,11 @@ export default function UpliftPage() {
                 household={selected}
                 encoderName={encoderName || (isAdmin ? 'Admin' : '')}
                 saving={saving}
-                onCancel={() => setEditing(false)}
+                editingEntry={editingEntry}
+                onCancel={() => {
+                  setEditing(false);
+                  setEditingEntry(null);
+                }}
                 onSubmit={handleSaveFinancial}
               />
             )}

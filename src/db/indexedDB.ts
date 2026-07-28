@@ -1,6 +1,12 @@
 import Dexie, { Table } from 'dexie';
 import { SurveyRecord } from '@/types';
-import type { UpliftHousehold, UpliftSearchParams, UpliftSearchResult } from '@/types/uplift';
+import {
+  hasFinancialAddresses,
+  normalizeFinancialList,
+  type UpliftHousehold,
+  type UpliftSearchParams,
+  type UpliftSearchResult
+} from '@/types/uplift';
 
 export class SurveyDatabase extends Dexie {
   records!: Table<SurveyRecord, string>;
@@ -104,24 +110,32 @@ export async function clearLocalUpliftHouseholds(): Promise<void> {
 export async function bulkPutLocalUplift(items: UpliftHousehold[]): Promise<void> {
   if (!items.length) return;
   await db.upliftHouseholds.bulkPut(
-    items.map((h) => ({ ...h, sync_status: h.sync_status || 'synced' }))
+    items.map((h) => ({
+      ...h,
+      financial: normalizeFinancialList(h.financial),
+      sync_status: h.sync_status || 'synced'
+    }))
   );
 }
 
 export async function saveLocalUpliftHousehold(household: UpliftHousehold): Promise<void> {
   await db.upliftHouseholds.put({
     ...household,
+    financial: normalizeFinancialList(household.financial),
     sync_status: household.sync_status || 'pending',
     updated_at: new Date().toISOString()
   });
 }
 
 export async function getLocalUpliftHousehold(id: string): Promise<UpliftHousehold | undefined> {
-  return db.upliftHouseholds.get(id);
+  const h = await db.upliftHouseholds.get(id);
+  if (!h) return undefined;
+  return { ...h, financial: normalizeFinancialList(h.financial) };
 }
 
 export async function getPendingUpliftUpdates(): Promise<UpliftHousehold[]> {
-  return db.upliftHouseholds.where('sync_status').equals('pending').toArray();
+  const rows = await db.upliftHouseholds.where('sync_status').equals('pending').toArray();
+  return rows.map((h) => ({ ...h, financial: normalizeFinancialList(h.financial) }));
 }
 
 export async function countLocalUplift(): Promise<number> {
@@ -139,9 +153,10 @@ export async function getLocalUpliftStats(): Promise<{
   let synced = 0;
   let updated = 0;
   for (const h of all) {
-    if (h.financial?.provider) updated += 1;
+    const hasFsp = hasFinancialAddresses(h);
+    if (hasFsp) updated += 1;
     if (h.sync_status === 'pending' || h.sync_status === 'error') pending += 1;
-    else if (h.financial?.provider) synced += 1;
+    else if (hasFsp) synced += 1;
   }
   return { total: all.length, pending, synced, updated };
 }
@@ -182,16 +197,17 @@ function matchesUplift(h: UpliftHousehold, params: UpliftSearchParams): boolean 
       return false;
     }
   }
-  if (params.hasFinancial === 'yes' && !h.financial?.provider) return false;
-  if (params.hasFinancial === 'no' && h.financial?.provider) return false;
+  const hasFsp = hasFinancialAddresses(h);
+  if (params.hasFinancial === 'yes' && !hasFsp) return false;
+  if (params.hasFinancial === 'no' && hasFsp) return false;
   if (params.syncStatus === 'pending') {
     if (h.sync_status !== 'pending' && h.sync_status !== 'error') return false;
   } else if (params.syncStatus === 'synced') {
-    if (!h.financial?.provider || h.sync_status === 'pending' || h.sync_status === 'error') {
+    if (!hasFsp || h.sync_status === 'pending' || h.sync_status === 'error') {
       return false;
     }
   } else if (params.syncStatus === 'updated') {
-    if (!h.financial?.provider) return false;
+    if (!hasFsp) return false;
   }
   return true;
 }
@@ -216,6 +232,7 @@ export async function searchLocalUplift(
   }
 
   const filtered = candidates
+    .map((h) => ({ ...h, financial: normalizeFinancialList(h.financial) }))
     .filter((h) => matchesUplift(h, params))
     .sort((a, b) => {
       const byLast = a.last_name.localeCompare(b.last_name);

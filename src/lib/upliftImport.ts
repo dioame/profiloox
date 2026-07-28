@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { UpliftHousehold } from '@/types/uplift';
+import { normalizeFinancialList } from '@/types/uplift';
 
 function cell(row: Record<string, unknown>, ...keys: string[]): string {
   for (const key of keys) {
@@ -111,9 +112,11 @@ export function parseUpliftWorkbook(
 }
 
 export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
-  const data = rows.map((h) => {
+  const data: Record<string, string>[] = [];
+  for (const h of rows) {
     const [yyyy, mm, dd] = (h.birth_date || '').split('-');
-    return {
+    const banks = normalizeFinancialList(h.financial);
+    const base = {
       HHID: h.household_id,
       'First Name': h.first_name,
       'Middle Name': h.middle_name,
@@ -131,18 +134,40 @@ export function householdsToWorkbook(rows: UpliftHousehold[]): ArrayBuffer {
       'Payout Site': h.payout_site,
       Claimant: h.claimant,
       'Payout Master': h.payout_master,
-      'Encoded By': h.encoded_by,
-      Provider: h.financial?.provider || '',
-      PCN: h.financial?.pcn || '',
-      'Account Number': h.financial?.account_number || '',
-      'Account Name': h.financial?.account_name || '',
-      Representative: h.financial?.is_representative ? 'Yes' : 'No',
-      Remarks: h.financial?.remarks || '',
-      Certified: h.financial?.certified ? 'Yes' : 'No',
-      'Financial Updated By': h.financial?.updated_by || '',
-      'Financial Updated At': h.financial?.updated_at || ''
+      'Encoded By': h.encoded_by
     };
-  });
+    if (!banks.length) {
+      data.push({
+        ...base,
+        Provider: '',
+        PCN: '',
+        'Account Number': '',
+        'Account Name': '',
+        Representative: '',
+        'Representative Mobile': '',
+        Remarks: '',
+        Certified: '',
+        'Financial Updated By': '',
+        'Financial Updated At': ''
+      });
+      continue;
+    }
+    for (const f of banks) {
+      data.push({
+        ...base,
+        Provider: f.provider || '',
+        PCN: f.pcn || '',
+        'Account Number': f.account_number || '',
+        'Account Name': f.account_name || '',
+        Representative: f.is_representative ? 'Yes' : 'No',
+        'Representative Mobile': f.representative_mobile || '',
+        Remarks: f.remarks || '',
+        Certified: f.certified ? 'Yes' : 'No',
+        'Financial Updated By': f.updated_by || '',
+        'Financial Updated At': f.updated_at || ''
+      });
+    }
+  }
 
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();

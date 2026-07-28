@@ -1,16 +1,22 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Info } from 'lucide-react';
+import { ArrowRight, Info, Plus } from 'lucide-react';
 import SearchableSelect from '@/components/SearchableSelect';
 import { UPLIFT_PROVIDER_OPTIONS } from '@/constants/uplift';
 import type { UpliftFinancial, UpliftHousehold } from '@/types/uplift';
-import { EMPTY_FINANCIAL } from '@/types/uplift';
+import {
+  EMPTY_FINANCIAL,
+  newFinancialId,
+  normalizeFinancialList
+} from '@/types/uplift';
 
 type Props = {
   household: UpliftHousehold;
   encoderName: string;
   saving?: boolean;
+  /** When set, edit that entry; otherwise add a new bank. */
+  editingEntry?: UpliftFinancial | null;
   onSubmit: (financial: UpliftFinancial) => Promise<void> | void;
   onCancel?: () => void;
 };
@@ -19,41 +25,48 @@ export default function FinancialAddressForm({
   household,
   encoderName,
   saving,
+  editingEntry = null,
   onSubmit,
   onCancel
 }: Props) {
-  const existing = household.financial;
-  const [pcn, setPcn] = useState(existing?.pcn || '');
-  const [provider, setProvider] = useState(existing?.provider || '');
-  const [accountNumber, setAccountNumber] = useState(existing?.account_number || '');
+  const existingBanks = normalizeFinancialList(household.financial);
+  const seed = editingEntry || null;
+  const [pcn, setPcn] = useState(seed?.pcn || '');
+  const [provider, setProvider] = useState(seed?.provider || '');
+  const [accountNumber, setAccountNumber] = useState(seed?.account_number || '');
   const [accountName, setAccountName] = useState(
-    existing?.account_name ||
+    seed?.account_name ||
       [household.first_name, household.middle_name, household.last_name, household.suffix]
         .filter(Boolean)
         .join(' ')
   );
-  const [certified, setCertified] = useState(Boolean(existing?.certified));
-  const [isRepresentative, setIsRepresentative] = useState(Boolean(existing?.is_representative));
-  const [remarks, setRemarks] = useState(existing?.remarks || '');
+  const [certified, setCertified] = useState(Boolean(seed?.certified));
+  const [isRepresentative, setIsRepresentative] = useState(Boolean(seed?.is_representative));
+  const [representativeMobile, setRepresentativeMobile] = useState(
+    seed?.representative_mobile || ''
+  );
+  const [remarks, setRemarks] = useState(seed?.remarks || '');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setPcn(existing?.pcn || '');
-    setProvider(existing?.provider || '');
-    setAccountNumber(existing?.account_number || '');
+    const next = editingEntry || null;
+    setPcn(next?.pcn || '');
+    setProvider(next?.provider || '');
+    setAccountNumber(next?.account_number || '');
     setAccountName(
-      existing?.account_name ||
+      next?.account_name ||
         [household.first_name, household.middle_name, household.last_name, household.suffix]
           .filter(Boolean)
           .join(' ')
     );
-    setCertified(Boolean(existing?.certified));
-    setIsRepresentative(Boolean(existing?.is_representative));
-    setRemarks(existing?.remarks || '');
+    setCertified(Boolean(next?.certified));
+    setIsRepresentative(Boolean(next?.is_representative));
+    setRepresentativeMobile(next?.representative_mobile || '');
+    setRemarks(next?.remarks || '');
     setError('');
   }, [
     household.household_id,
-    existing,
+    editingEntry,
     household.first_name,
     household.middle_name,
     household.last_name,
@@ -76,6 +89,10 @@ export default function FinancialAddressForm({
       setError('Account name is required.');
       return;
     }
+    if (isRepresentative && !representativeMobile.trim()) {
+      setError('Mobile number is required for a representative.');
+      return;
+    }
     if (!certified) {
       setError('Please certify that the account information is accurate.');
       return;
@@ -87,11 +104,13 @@ export default function FinancialAddressForm({
 
     const financial: UpliftFinancial = {
       ...EMPTY_FINANCIAL,
+      id: editingEntry?.id || newFinancialId(),
       pcn: pcn.trim(),
       provider,
       account_number: accountNumber.trim(),
       account_name: accountName.trim(),
       is_representative: isRepresentative,
+      representative_mobile: isRepresentative ? representativeMobile.trim() : '',
       remarks: remarks.trim(),
       certified: true,
       updated_by: encoderName.trim(),
@@ -107,9 +126,25 @@ export default function FinancialAddressForm({
     }
   };
 
+  const isEdit = Boolean(editingEntry?.id);
+
   return (
     <form className="uplift-financial-form" onSubmit={handleSubmit}>
       <div className="uplift-financial-body">
+        {!isEdit && existingBanks.length > 0 ? (
+          <div className="uplift-existing-banks">
+            <p className="form-label">Existing banks</p>
+            <ul>
+              {existingBanks.map((b) => (
+                <li key={b.id || `${b.provider}-${b.account_number}`}>
+                  <strong>{b.provider}</strong>
+                  <span>{b.account_number}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="form-group">
           <label className="form-label">PCN</label>
           <input
@@ -121,8 +156,10 @@ export default function FinancialAddressForm({
           />
         </div>
 
-        <h3 className="uplift-section-title">Add a New Financial Address</h3>
-        <p className="uplift-section-sub">Banks and E-Wallets</p>
+        <h3 className="uplift-section-title">
+          {isEdit ? 'Edit Financial Address' : 'Add a New Financial Address'}
+        </h3>
+        <p className="uplift-section-sub">Banks and E-Wallets — you can add more than one</p>
 
         <div className="form-group">
           <label className="form-label">SELECT PROVIDER</label>
@@ -176,6 +213,21 @@ export default function FinancialAddressForm({
           <span>Tick if representative</span>
         </label>
 
+        {isRepresentative ? (
+          <div className="form-group">
+            <label className="form-label">MOBILE NUMBER *</label>
+            <input
+              className="form-input uplift-touch-input"
+              value={representativeMobile}
+              onChange={(e) => setRepresentativeMobile(e.target.value)}
+              placeholder="09XXXXXXXXX"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+            />
+          </div>
+        ) : null}
+
         <div className="form-group">
           <label className="form-label">REMARKS</label>
           <textarea
@@ -210,8 +262,8 @@ export default function FinancialAddressForm({
           </button>
         ) : null}
         <button type="submit" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Saving…' : 'Submit'}
-          <ArrowRight size={16} />
+          {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add bank'}
+          {isEdit ? <ArrowRight size={16} /> : <Plus size={16} />}
         </button>
       </div>
     </form>

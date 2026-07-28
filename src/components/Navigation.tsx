@@ -257,7 +257,7 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
             )}
           </button>
 
-          {(isAdmin || isPublic) && (
+          {isAdmin && (
             <button onClick={handleLogout} className="theme-toggle-btn" title="Sign out" aria-label="Sign out">
               <LogOut size={14} />
             </button>
@@ -300,7 +300,7 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
                   <span>Admin sign-in</span>
                 </Link>
               )}
-              {(isAdmin || isPublic) && (
+              {isAdmin && (
                 <button
                   className="nav-link"
                   style={{ width: '100%', border: 'none', background: 'transparent', cursor: 'pointer' }}
@@ -366,7 +366,7 @@ export default function Navigation({ variant = 'app' }: NavigationProps) {
                   <span>Settings</span>
                 </Link>
               )}
-              {(isAdmin || isPublic) && (
+              {isAdmin && (
                 <button
                   className="nav-link"
                   style={{ width: '100%', border: 'none', background: 'transparent', cursor: 'pointer' }}

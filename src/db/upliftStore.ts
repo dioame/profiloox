@@ -7,7 +7,7 @@ import type {
   UpliftSearchParams,
   UpliftSearchResult
 } from '@/types/uplift';
-import { EMPTY_FINANCIAL } from '@/types/uplift';
+import { normalizeFinancialList } from '@/types/uplift';
 
 const UPLIFT_DB_PATH = path.join(process.cwd(), '.data', 'uplift.sqlite');
 
@@ -60,18 +60,8 @@ async function ensureSchema(client: Client): Promise<void> {
   schemaReady = true;
 }
 
-function parseFinancial(raw: unknown): UpliftFinancial | null {
-  if (raw == null || raw === '') return null;
-  try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (!parsed || typeof parsed !== 'object') return null;
-    return {
-      ...EMPTY_FINANCIAL,
-      ...parsed
-    };
-  } catch {
-    return null;
-  }
+function parseFinancial(raw: unknown): UpliftFinancial[] {
+  return normalizeFinancialList(raw);
 }
 
 function rowToHousehold(row: Record<string, any>): UpliftHousehold {
@@ -216,7 +206,11 @@ export async function searchUpliftHouseholds(
 }
 
 export async function bulkUpsertUpliftHouseholds(
-  rows: Array<Omit<UpliftHousehold, 'financial' | 'sync_status'> & { financial?: UpliftFinancial | null }>
+  rows: Array<
+    Omit<UpliftHousehold, 'financial' | 'sync_status'> & {
+      financial?: UpliftFinancial[] | UpliftFinancial | null;
+    }
+  >
 ): Promise<{ inserted: number; updated: number }> {
   if (!rows.length) return { inserted: 0, updated: 0 };
 
@@ -236,11 +230,15 @@ export async function bulkUpsertUpliftHouseholds(
             args: [row.household_id]
           });
           const isUpdate = existing.rows.length > 0;
+          const list =
+            row.financial === undefined
+              ? null
+              : normalizeFinancialList(row.financial);
           const keepFinancial =
             isUpdate && row.financial === undefined
               ? existing.rows[0].financial_payload
-              : row.financial
-                ? JSON.stringify(row.financial)
+              : list && list.length
+                ? JSON.stringify(list)
                 : isUpdate
                   ? existing.rows[0].financial_payload
                   : null;
@@ -314,17 +312,21 @@ export async function bulkUpsertUpliftHouseholds(
 
 export async function updateUpliftFinancial(
   householdId: string,
-  financial: UpliftFinancial
+  financial: UpliftFinancial[] | UpliftFinancial
 ): Promise<UpliftHousehold | null> {
   return withClient(async (client) => {
     const now = new Date().toISOString();
+    const list = normalizeFinancialList(financial).map((f) => ({
+      ...f,
+      updated_at: f.updated_at || now
+    }));
     const result = await client.execute({
       sql: `
         UPDATE uplift_households
         SET financial_payload = ?, updated_at = ?
         WHERE household_id = ?
       `,
-      args: [JSON.stringify({ ...financial, updated_at: now }), now, householdId]
+      args: [list.length ? JSON.stringify(list) : null, now, householdId]
     });
     const affected = Number((result as any).rowsAffected ?? 0);
     if (!affected) {

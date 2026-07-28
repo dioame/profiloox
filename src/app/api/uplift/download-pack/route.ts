@@ -41,13 +41,11 @@ export async function GET(request: NextRequest) {
     // Strip card images from offline pack to keep download lean
     const lean = items.map((h) => ({
       ...h,
-      financial: h.financial
-        ? {
-            ...h.financial,
-            card_front: h.financial.card_front ? '[stored]' : '',
-            card_back: h.financial.card_back ? '[stored]' : ''
-          }
-        : null
+      financial: (h.financial || []).map((f) => ({
+        ...f,
+        card_front: f.card_front ? '[stored]' : '',
+        card_back: f.card_back ? '[stored]' : ''
+      }))
     }));
 
     const totalPages = Math.max(1, Math.ceil(total / pageSize));

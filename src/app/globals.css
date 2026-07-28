@@ -2786,6 +2786,57 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.45;
 }
 
+.uplift-existing-banks {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  text-align: left;
+}
+
+.uplift-existing-banks .form-label {
+  margin-bottom: 0.35rem;
+}
+
+.uplift-existing-banks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.uplift-existing-banks li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.uplift-existing-banks li strong {
+  color: var(--text-primary);
+}
+
+.uplift-bank-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.uplift-bank-card {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.uplift-bank-card .btn {
+  justify-self: start;
+}
+
 .uplift-form-footer {
   display: flex;
   justify-content: flex-end;
