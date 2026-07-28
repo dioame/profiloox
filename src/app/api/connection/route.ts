@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readStoredConnection, writeStoredConnection } from '@/db/connectionStore';
 import { mergeConnectionForSave } from '@/db/testConnection';
+import { initializeProvider } from '@/db/providerInit';
+import { resetActiveStorageCache } from '@/db/recordStore';
 import { maskConnectionSettings, sanitizeConnectionSettings } from '@/lib/connection';
 
 export async function GET() {
@@ -31,12 +33,27 @@ export async function POST(request: NextRequest) {
 
     const merged = mergeConnectionForSave(incoming, stored);
     const saved = writeStoredConnection(merged);
+    resetActiveStorageCache();
+
+    const init = await initializeProvider(saved);
+    if (!init.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: init.message,
+          details: init.details,
+          settings: maskConnectionSettings(saved)
+        },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
       message: stored.locked
-        ? `Updated ${saved.activeProvider} credentials. Provider stays locked while records exist.`
-        : `Saved ${saved.activeProvider} as the active connection.`,
+        ? `Updated ${saved.activeProvider} credentials. ${init.message}`
+        : `Saved ${saved.activeProvider} and prepared storage. ${init.message}`,
+      details: init.details,
       settings: maskConnectionSettings(saved)
     });
   } catch (error: any) {

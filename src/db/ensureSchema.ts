@@ -21,11 +21,14 @@ const CREATE_TABLE_SQL = `
  * Makes sure the records table can store dynamic template answers.
  * Safe to call on every save — only runs the upgrades once per process.
  */
-export async function ensureRecordsSchema(pool?: Pool | PoolConnection): Promise<void> {
+export async function ensureRecordsSchema(
+  pool?: Pool | PoolConnection,
+  databaseName?: string
+): Promise<void> {
   if (schemaReady) return;
 
   const db = pool || getMySQLPool();
-  const dbName = process.env.MYSQL_DATABASE || 'survey_db';
+  const dbName = databaseName || process.env.MYSQL_DATABASE || 'survey_db';
 
   await db.query(
     `CREATE DATABASE IF NOT EXISTS \`${dbName}\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`

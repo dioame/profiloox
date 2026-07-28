@@ -1,19 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getMySQLPool } from '@/db/mysql';
 import { readStoredConnection, unlockConnection } from '@/db/connectionStore';
+import { countCentralRecords } from '@/db/recordStore';
 import { maskConnectionSettings } from '@/lib/connection';
-
-/** Best-effort count of records already stored centrally. */
-async function centralRecordCount(): Promise<{ count: number; reachable: boolean }> {
-  try {
-    const pool = getMySQLPool();
-    const [rows] = await pool.query(`SELECT COUNT(*) as total FROM survey_records`);
-    const total = Array.isArray(rows) ? Number((rows[0] as any)?.total ?? 0) : 0;
-    return { count: total, reachable: true };
-  } catch {
-    return { count: 0, reachable: false };
-  }
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -32,7 +20,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const central = await centralRecordCount();
+    const central = await countCentralRecords();
 
     if (central.count > 0) {
       return NextResponse.json(

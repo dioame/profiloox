@@ -1,18 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getMySQLPool } from '@/db/mysql';
 import { SurveyRecord } from '@/types';
-import { flattenRecordRow, recordUpsertValues, UPSERT_RECORD_SQL } from '@/db/recordMapping';
-import { ensureRecordsSchema, resetSchemaCache } from '@/db/ensureSchema';
+import { listCentralRecords, upsertCentralRecord } from '@/db/recordStore';
 import { lockConnection } from '@/db/connectionStore';
 
 export async function GET() {
   try {
-    const pool = getMySQLPool();
-    await ensureRecordsSchema(pool);
-    const [rows] = await pool.query(
-      `SELECT *, 'synced' as sync_status FROM survey_records ORDER BY created_at DESC LIMIT 500`
-    );
-    const data = Array.isArray(rows) ? (rows as Record<string, any>[]).map(flattenRecordRow) : [];
+    const data = await listCentralRecords(500);
     return NextResponse.json({ success: true, data });
   } catch (error: any) {
     console.error('Loading cloud server records failed:', error);
@@ -37,18 +30,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const pool = getMySQLPool();
-    await ensureRecordsSchema(pool);
-
-    try {
-      await pool.execute(UPSERT_RECORD_SQL, recordUpsertValues(body));
-    } catch {
-      // One retry after forcing a schema refresh (e.g. missing fields_payload column)
-      resetSchemaCache();
-      await ensureRecordsSchema(pool);
-      await pool.execute(UPSERT_RECORD_SQL, recordUpsertValues(body));
-    }
-
+    await upsertCentralRecord(body);
     lockConnection();
 
     return NextResponse.json({

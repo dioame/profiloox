@@ -147,7 +147,10 @@ export default function ConnectionSettingsPanel({ addToast }: ConnectionSettings
       const saved = sanitizeConnectionSettings(data.settings);
       setSettings(saved);
       saveConnectionSettingsLocal(saved);
-      addToast('success', data.message || 'Connection saved.');
+      addToast(
+        'success',
+        data.details ? `${data.message} ${data.details}` : data.message || 'Connection saved.'
+      );
     } catch (error: any) {
       addToast('error', error?.message || 'Could not save connection.');
     } finally {
@@ -224,8 +227,8 @@ export default function ConnectionSettingsPanel({ addToast }: ConnectionSettings
               Connection
             </h2>
             <p className="page-subtitle">
-              Choose where profiloox stores and syncs survey records — SQLite, MySQL, PostgreSQL,
-              Turso, Supabase, MongoDB, or Google Sheets.
+              Choose where profiloox stores and syncs survey records. Saving applies that
+              provider — for SQLite, the database file and tables are created automatically.
             </p>
           </div>
           <div className="toolbar">
@@ -306,7 +309,7 @@ export default function ConnectionSettingsPanel({ addToast }: ConnectionSettings
           {provider === 'sqlite' && (
             <Field
               label="Database file path"
-              hint="Relative paths are created under the project folder."
+              hint="On save, the folder and SQLite file are created with survey_records tables."
             >
               <input
                 className="form-input"

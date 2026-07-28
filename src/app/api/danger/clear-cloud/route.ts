@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getMySQLPool } from '@/db/mysql';
-import { ensureRecordsSchema } from '@/db/ensureSchema';
 import { readStoredConnection, unlockConnection } from '@/db/connectionStore';
+import { clearCentralRecords } from '@/db/recordStore';
 import { maskConnectionSettings } from '@/lib/connection';
 
 /**
- * Permanently delete all survey records from the cloud server.
+ * Permanently delete all survey records from the active storage provider.
  * Requires confirmation text in the body: { confirm: "DELETE CLOUD" }
  */
 export async function POST(request: NextRequest) {
@@ -22,13 +21,7 @@ export async function POST(request: NextRequest) {
     }
 
     const localRecordCount = Number(body?.localRecordCount ?? 0);
-    const pool = getMySQLPool();
-    await ensureRecordsSchema(pool);
-
-    const [beforeRows] = await pool.query(`SELECT COUNT(*) as total FROM survey_records`);
-    const before = Array.isArray(beforeRows) ? Number((beforeRows[0] as any)?.total ?? 0) : 0;
-
-    await pool.query(`DELETE FROM survey_records`);
+    const before = await clearCentralRecords();
 
     let unlocked = false;
     let settings = readStoredConnection();

@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getMySQLPool } from '@/db/mysql';
 import { SurveyRecord } from '@/types';
-import { recordUpsertValues, UPSERT_RECORD_SQL } from '@/db/recordMapping';
-import { ensureRecordsSchema, resetSchemaCache } from '@/db/ensureSchema';
+import { upsertCentralRecord } from '@/db/recordStore';
 import { lockConnection } from '@/db/connectionStore';
 
 export async function POST(request: NextRequest) {
@@ -16,9 +14,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const pool = getMySQLPool();
-    await ensureRecordsSchema(pool);
-
     let synced_count = 0;
     let failed_count = 0;
     const errors: { record_id: string; error: string }[] = [];
@@ -26,24 +21,15 @@ export async function POST(request: NextRequest) {
 
     for (const record of records) {
       try {
-        await pool.execute(UPSERT_RECORD_SQL, recordUpsertValues(record));
+        await upsertCentralRecord(record);
         synced_count++;
         synced_ids.push(record.record_id);
       } catch (err: any) {
-        // Retry once after refreshing the table layout
-        try {
-          resetSchemaCache();
-          await ensureRecordsSchema(pool);
-          await pool.execute(UPSERT_RECORD_SQL, recordUpsertValues(record));
-          synced_count++;
-          synced_ids.push(record.record_id);
-        } catch (retryErr: any) {
-          failed_count++;
-          errors.push({
-            record_id: record.record_id,
-            error: retryErr?.message || err?.message || 'This entry could not be received.'
-          });
-        }
+        failed_count++;
+        errors.push({
+          record_id: record.record_id,
+          error: err?.message || 'This entry could not be received.'
+        });
       }
     }
 

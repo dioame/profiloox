@@ -71,16 +71,20 @@ async function testSqlite(filePath: string): Promise<ConnectionTestResult> {
   try {
     await client.execute('SELECT 1 as ok');
     await client.execute(`
-      CREATE TABLE IF NOT EXISTS connection_probe (
-        id INTEGER PRIMARY KEY,
-        checked_at TEXT
+      CREATE TABLE IF NOT EXISTS survey_records (
+        record_id TEXT NOT NULL PRIMARY KEY,
+        fields_payload TEXT NULL,
+        collection_date TEXT NULL,
+        synced_at TEXT DEFAULT (datetime('now')),
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
       )
     `);
     return {
       ok: true,
       provider: 'sqlite',
       message: `Connected to SQLite at ${resolved}`,
-      details: 'Local file is writable and ready.'
+      details: 'Local file is writable and survey_records is ready.'
     };
   } finally {
     client.close();
