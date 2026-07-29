@@ -322,6 +322,105 @@ export async function bulkUpsertUpliftHouseholds(
   });
 }
 
+/** Create a walk-in / non-masterlist beneficiary. Fails if HHID already exists. */
+export async function createUpliftHousehold(
+  input: Partial<UpliftHousehold> & {
+    first_name: string;
+    last_name: string;
+  }
+): Promise<UpliftHousehold> {
+  const now = new Date().toISOString();
+  const householdId = String(input.household_id || '').trim() || generateManualHouseholdId();
+
+  const row: UpliftHousehold = {
+    household_id: householdId,
+    first_name: String(input.first_name || '').trim(),
+    middle_name: String(input.middle_name || '').trim(),
+    last_name: String(input.last_name || '').trim(),
+    suffix: String(input.suffix || '').trim(),
+    birth_date: String(input.birth_date || '').trim(),
+    barangay: String(input.barangay || '').trim(),
+    city_municipality: String(input.city_municipality || '').trim(),
+    province: String(input.province || '').trim(),
+    other_address: String(input.other_address || '').trim(),
+    status: String(input.status || 'WALK-IN').trim() || 'WALK-IN',
+    paid_at: '',
+    payout_site: '',
+    claimant: '',
+    payout_master: '',
+    encoded_by: String(input.encoded_by || '').trim(),
+    import_batch: String(input.import_batch || 'manual').trim() || 'manual',
+    imported_at: now,
+    updated_at: now,
+    financial: normalizeFinancialList(input.financial),
+    sync_status: 'synced'
+  };
+
+  if (!row.first_name || !row.last_name) {
+    throw new Error('First name and last name are required.');
+  }
+  if (!row.birth_date) {
+    throw new Error('Birth date is required.');
+  }
+  if (!row.city_municipality || !row.province) {
+    throw new Error('Province and municipality are required.');
+  }
+
+  return withClient(async (client) => {
+    const existing = await client.execute({
+      sql: 'SELECT household_id FROM uplift_households WHERE household_id = ? LIMIT 1',
+      args: [row.household_id]
+    });
+    if (existing.rows.length) {
+      throw new Error(`Household ID ${row.household_id} already exists.`);
+    }
+
+    await client.execute({
+      sql: `
+        INSERT INTO uplift_households (
+          household_id, first_name, middle_name, last_name, suffix, birth_date,
+          barangay, city_municipality, province, other_address, status, paid_at,
+          payout_site, claimant, payout_master, encoded_by, import_batch,
+          financial_payload, imported_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        row.household_id,
+        row.first_name,
+        row.middle_name,
+        row.last_name,
+        row.suffix,
+        row.birth_date,
+        row.barangay,
+        row.city_municipality,
+        row.province,
+        row.other_address,
+        row.status,
+        row.paid_at,
+        row.payout_site,
+        row.claimant,
+        row.payout_master,
+        row.encoded_by,
+        row.import_batch,
+        row.financial.length ? JSON.stringify(row.financial) : null,
+        row.imported_at,
+        row.updated_at
+      ]
+    });
+
+    return row;
+  });
+}
+
+function generateManualHouseholdId(): string {
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()
+      : Math.random().toString(36).slice(2, 10).toUpperCase();
+  return `WLK-${stamp}-${rand}`;
+}
+
 export async function updateUpliftFinancial(
   householdId: string,
   financial: UpliftFinancial[] | UpliftFinancial

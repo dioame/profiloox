@@ -11,11 +11,13 @@ import {
   RefreshCw,
   Search,
   Upload,
+  UserPlus,
   UserRound,
   Wallet,
   X
 } from 'lucide-react';
 import Notification, { ToastMessage } from '@/components/Notification';
+import AddBeneficiaryForm from '@/components/uplift/AddBeneficiaryForm';
 import FinancialAddressForm from '@/components/uplift/FinancialAddressForm';
 import UpliftExportModal from '@/components/uplift/UpliftExportModal';
 import UpliftHouseholdPrepGate from '@/components/uplift/UpliftHouseholdPrepGate';
@@ -65,6 +67,7 @@ export default function UpliftPage() {
   const [householdsReady, setHouseholdsReady] = useState(false);
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [addBeneficiaryOpen, setAddBeneficiaryOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [offlineOnly, setOfflineOnly] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -332,8 +335,67 @@ export default function UpliftPage() {
     let ok = 0;
     for (const h of pending) {
       const list = normalizeFinancialList(h.financial);
-      if (!list.length) continue;
+      const isManual = String(h.import_batch || '').startsWith('manual');
       try {
+        if (isManual) {
+          const createRes = await fetch('/api/uplift/households', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              household_id: h.household_id,
+              first_name: h.first_name,
+              middle_name: h.middle_name,
+              last_name: h.last_name,
+              suffix: h.suffix,
+              birth_date: h.birth_date,
+              barangay: h.barangay,
+              city_municipality: h.city_municipality,
+              province: h.province,
+              other_address: h.other_address,
+              encoded_by: h.encoded_by,
+              status: h.status || 'WALK-IN',
+              import_batch: 'manual'
+            })
+          });
+          const createData = await createRes.json().catch(() => ({}));
+          // 409 = already on server — continue to financial patch if needed
+          if (!createRes.ok && createRes.status !== 409) {
+            continue;
+          }
+          if (list.length) {
+            const patchRes = await fetch(
+              `/api/uplift/households/${encodeURIComponent(h.household_id)}`,
+              {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ financial: list })
+              }
+            );
+            const patchData = await patchRes.json();
+            if (patchRes.ok && patchData.success && patchData.data) {
+              await saveLocalUpliftHousehold({
+                ...patchData.data,
+                financial: normalizeFinancialList(patchData.data.financial),
+                sync_status: 'synced'
+              });
+              ok += 1;
+              continue;
+            }
+          }
+          const base =
+            createRes.ok && createData.data
+              ? (createData.data as UpliftHousehold)
+              : { ...h, import_batch: 'manual' };
+          await saveLocalUpliftHousehold({
+            ...base,
+            financial: list,
+            sync_status: 'synced'
+          });
+          ok += 1;
+          continue;
+        }
+
+        if (!list.length) continue;
         const res = await fetch(`/api/uplift/households/${encodeURIComponent(h.household_id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -370,7 +432,7 @@ export default function UpliftPage() {
       const n = await syncPending();
       addToast(
         'success',
-        n > 0 ? `Synced ${n} financial update${n === 1 ? '' : 's'}.` : 'Nothing pending to sync.'
+        n > 0 ? `Synced ${n} pending update${n === 1 ? '' : 's'}.` : 'Nothing pending to sync.'
       );
       await search(page);
     } catch (err: any) {
@@ -831,6 +893,21 @@ export default function UpliftPage() {
             {activeFilterCount > 0 && ` · ${activeFilterCount} filter${activeFilterCount === 1 ? '' : 's'}`}
           </div>
           <div className="uplift-list-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              title="Register a walk-in not on the masterlist"
+              onClick={() => {
+                if (!encoderName && !isAdmin) {
+                  addToast('error', 'Encoder name is required.');
+                  return;
+                }
+                setAddBeneficiaryOpen(true);
+              }}
+            >
+              <UserPlus size={16} />
+              <span className="uplift-btn-label">Add beneficiary</span>
+            </button>
             <button
               type="button"
               className="btn btn-primary"
@@ -1414,6 +1491,23 @@ export default function UpliftPage() {
         }
         onClose={() => setExportOpen(false)}
         onToast={addToast}
+      />
+
+      <AddBeneficiaryForm
+        open={addBeneficiaryOpen}
+        encoderName={encoderName || (isAdmin ? 'Admin' : '')}
+        isOnline={isOnline}
+        onClose={() => setAddBeneficiaryOpen(false)}
+        onCreated={(created) => {
+          setAddBeneficiaryOpen(false);
+          addToast(
+            'success',
+            `Added ${[created.first_name, created.last_name].filter(Boolean).join(' ')} with financial address.`
+          );
+          void refreshStats();
+          void search(1);
+          void openHousehold(created);
+        }}
       />
     </div>
   );

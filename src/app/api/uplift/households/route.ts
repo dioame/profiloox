@@ -6,6 +6,7 @@ import {
   bulkUpsertUpliftHouseholds,
   countUpliftHouseholds,
   countUpliftWithFinancial,
+  createUpliftHousehold,
   listMunicipalities,
   listProvinces,
   searchUpliftHouseholds
@@ -71,17 +72,57 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** Admin Excel import — multipart file field "file". */
+/**
+ * - multipart/form-data: Admin Excel import (field "file")
+ * - application/json: Create walk-in beneficiary (admin or public uplift)
+ */
 export async function POST(request: NextRequest) {
+  const contentType = request.headers.get('content-type') || '';
+
+  // Walk-in / manual beneficiary (not on masterlist)
+  if (contentType.includes('application/json')) {
+    if (!sessionOk()) {
+      return NextResponse.json({ success: false, error: 'Sign-in required.' }, { status: 401 });
+    }
+    try {
+      const body = await request.json().catch(() => ({}));
+      const created = await createUpliftHousehold({
+        household_id: body.household_id,
+        first_name: body.first_name,
+        middle_name: body.middle_name,
+        last_name: body.last_name,
+        suffix: body.suffix,
+        birth_date: body.birth_date,
+        barangay: body.barangay,
+        city_municipality: body.city_municipality,
+        province: body.province,
+        other_address: body.other_address,
+        encoded_by: body.encoded_by,
+        status: body.status || 'WALK-IN',
+        import_batch: body.import_batch || 'manual',
+        financial: body.financial
+      });
+      return NextResponse.json({
+        success: true,
+        data: created,
+        message: `Added beneficiary ${created.household_id} (not on masterlist).`
+      });
+    } catch (error: any) {
+      const msg = error?.message || 'Could not add beneficiary.';
+      const status = /already exists/i.test(msg) ? 409 : 400;
+      return NextResponse.json({ success: false, error: msg }, { status });
+    }
+  }
+
+  // Admin Excel import
   if (!requireAdmin()) {
     return NextResponse.json({ success: false, error: 'Admin sign-in required.' }, { status: 401 });
   }
 
   try {
-    const contentType = request.headers.get('content-type') || '';
     if (!contentType.includes('multipart/form-data')) {
       return NextResponse.json(
-        { success: false, error: 'Upload an Excel file as multipart/form-data.' },
+        { success: false, error: 'Upload an Excel file as multipart/form-data, or POST JSON to add a walk-in.' },
         { status: 400 }
       );
     }
